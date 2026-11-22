@@ -1,6 +1,6 @@
 // Everything you click or press: dock, sidebar, ⌘K palette, popovers, reading tools.
 import { createElement, PanelLeft, Search, Type, Focus, AudioLines, ArrowLeft, ArrowRight, SquarePen, Minus, Plus, FileText, Hash, Sparkles, CornerDownLeft } from 'lucide'
-import { state, pref, setPref, native, esc, md, refreshLook, setMode } from './main.js'
+import { state, pref, setPref, native, esc, md, refreshLook, setMode, scroller } from './main.js'
 
 const $ = s => document.querySelector(s)
 const $$ = s => [...document.querySelectorAll(s)]
@@ -12,7 +12,7 @@ export const ui = { rendered() {}, themeChanged() {}, cmd() {}, toast() {}, find
 
 export function initUI() {
   dock(); sidebar(); palette(); popovers(); reading(); clicks(); finder(); keys()
-  addEventListener('scroll', onScroll, { passive: true })
+  scroller.addEventListener('scroll', onScroll, { passive: true })
   addEventListener('resize', onScroll)
   ui.rendered = ({ fresh, canBack, canForward }) => {
     $('#d-back').hidden = !canBack; $('#d-fwd').hidden = !canForward
@@ -21,6 +21,7 @@ export function initUI() {
     html.classList.toggle('side', pref('sidebar', true))
     stopSpeaking()
     onScroll()
+    scroller.focus({ preventScroll: true })
   }
   ui.themeChanged = () => {
     $$('#pop-look [data-mode]').forEach(b => b.classList.toggle('sel', b.dataset.mode === pref('mode', 'auto')))
@@ -45,12 +46,12 @@ const COMMANDS = {
   light: { label: 'Aspetto chiaro', run: () => setMode('light') },
   auto: { label: 'Aspetto come il Mac', run: () => setMode('auto') },
   wide: { label: 'Righe più larghe o più strette', run: () => { setPref('wide', !pref('wide', false)); refreshLook() } },
-  motion: { label: 'Copertina animata sì o no', run: () => { setPref('motion', !pref('motion', true)); refreshLook() } },
+  motion: { label: 'Sfondo in movimento sì o no', run: () => { setPref('motion', !pref('motion', true)); refreshLook() } },
   edit: { label: "Apri nell'editor", key: '⌘E', run: () => native('edit') },
   reveal: { label: 'Mostra nel Finder', key: '⌘⇧R', run: () => native('reveal') },
   back: { label: 'Indietro', key: '⌘[', run: () => native('back') },
   forward: { label: 'Avanti', key: '⌘]', run: () => native('forward') },
-  top: { label: "Torna all'inizio", run: () => scrollTo({ top: 0, behavior: 'smooth' }) },
+  top: { label: "Torna all'inizio", run: () => scroller.scrollTo({ top: 0, behavior: 'smooth' }) },
   find: { label: 'Cerca nella pagina', key: '⌘F', run: () => openFind() },
   print: { label: 'Stampa o salva in PDF', key: '⌘P', run: () => native('print') },
   foldAll: { label: 'Chiudi tutte le sezioni', run: () => $$('.sec').forEach(s => s.classList.add('folded')) },
@@ -71,7 +72,7 @@ function dock() {
 }
 let lastY = 0
 function dockVisibility() {
-  const y = scrollY, d = $('#dock')
+  const y = scroller.scrollTop, d = $('#dock')
   if (y > lastY + 6 && y > 300 && !d.matches(':hover') && !$('.pop.on')) d.classList.add('away')
   else if (y < lastY - 6 || y < 300) d.classList.remove('away')
   lastY = y
@@ -83,7 +84,7 @@ function sidebar() {
   $('#side').innerHTML = `
     <div class="tabs"><button data-tab="outline" class="sel" type="button">Indice</button><button data-tab="files" type="button">Cartella</button></div>
     <div id="outline" class="pane"></div><div id="files" class="pane" hidden></div>
-    <div class="side-ft"><div class="ring"><svg viewBox="0 0 36 36"><circle cx="18" cy="18" r="15.5"/><circle id="ring" cx="18" cy="18" r="15.5"/></svg></div><div><b id="left-min"></b><span id="left-pct"></span></div></div>`
+    <div class="side-ft" id="left-min"></div>`
   $$('#side .tabs button').forEach(t => t.onclick = () => {
     $$('#side .tabs button').forEach(x => x.classList.toggle('sel', x === t))
     $('#outline').hidden = t.dataset.tab !== 'outline'; $('#files').hidden = t.dataset.tab !== 'files'
@@ -107,9 +108,8 @@ async function loadFiles() {
 // ---------- Scroll: progress, outline, time left, saved position, focus ----------
 let saveT
 function onScroll() {
-  const max = document.documentElement.scrollHeight - innerHeight
-  const p = max > 0 ? Math.min(1, scrollY / max) : 1
-  $('#progress').style.transform = `scaleX(${p})`
+  const max = scroller.scrollHeight - scroller.clientHeight
+  const p = max > 0 ? Math.min(1, scroller.scrollTop / max) : 1
   const hs = $$('#doc h2, #doc h3')
   let k = 0
   hs.forEach((h, i) => { if (h.getBoundingClientRect().top < innerHeight * .3) k = i })
@@ -117,12 +117,10 @@ function onScroll() {
   const fill = $('#rail-fill'); if (fill) fill.style.height = (p * 100) + '%'
   const left = Math.round(state.words * (1 - p) / 220)
   $('#left-min').textContent = p > .985 ? 'Finito' : left < 1 ? 'Meno di un minuto' : `Ancora ${left} min`
-  $('#left-pct').textContent = Math.round(p * 100) + '% letto'
-  $('#ring').style.strokeDashoffset = 97.4 * (1 - p)
   $('#d-left').textContent = p > .985 ? '✓ finito' : left >= 1 ? `${left} min` : ''
   dockVisibility()
   if (html.classList.contains('focus')) markCurrent()
-  clearTimeout(saveT); saveT = setTimeout(() => native('scroll', { y: scrollY }), 400)
+  clearTimeout(saveT); saveT = setTimeout(() => native('scroll', { y: scroller.scrollTop }), 400)
 }
 function markCurrent() {
   const line = innerHeight * .42
@@ -187,7 +185,7 @@ function popovers() {
     <div class="seg"><button data-size="-1" type="button">${icon(Minus, 14)}</button><span id="size-lbl">100%</span><button data-size="1" type="button">${icon(Plus, 14)}</button></div>
     <div class="pop-h">Righe</div>
     <div class="seg two"><button data-wide="0" type="button">Comode</button><button data-wide="1" type="button">Larghe</button></div>
-    <button id="motion" class="toggle" data-cmd="motion" type="button"><span>Copertina animata</span><i></i></button>`
+    <button id="motion" class="toggle" data-cmd="motion" type="button"><span>Sfondo in movimento</span><i></i></button>`
   $('#pop-look').addEventListener('click', async e => {
     const m = e.target.closest('[data-mode]'), s = e.target.closest('[data-size]'), w = e.target.closest('[data-wide]')
     if (m) setMode(m.dataset.mode)
@@ -329,7 +327,7 @@ function showPop(anchor, inner, wide) {
   pop.innerHTML = inner; pop.classList.toggle('wide', !!wide)
   const w = wide ? 420 : 340
   pop.style.left = Math.max(12, Math.min(r.left - w / 2 + r.width / 2, innerWidth - w - 12)) + 'px'
-  pop.style.top = (r.bottom + scrollY + 10) + 'px'
+  pop.style.top = (r.bottom + 10) + 'px'
   pop.classList.add('on')
 }
 
@@ -415,7 +413,7 @@ function findNext(back) {
   $('#find .n').textContent = `${at + 1} di ${hits.length}`
   hits[at].startContainer.parentElement.closest('.sec')?.classList.remove('folded')
   const r = hits[at].getBoundingClientRect()
-  scrollTo({ top: scrollY + r.top - innerHeight / 3, behavior: 'smooth' })
+  scroller.scrollBy({ top: r.top - innerHeight / 3, behavior: 'smooth' })
 }
 ui.findNext = findNext
 window.leggioFind = openFind // the app calls this after opening a palette search hit

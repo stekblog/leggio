@@ -55,6 +55,8 @@ function splitLines(html) {
 }
 
 // Bridge to the Mac app. Outside the app (tests in a browser) every call resolves to null.
+// The reading panel is the scroller; the window itself never scrolls.
+export const scroller = document.getElementById('panel')
 export const native = (cmd, args = {}) => window.webkit?.messageHandlers?.leggio
   ? window.webkit.messageHandlers.leggio.postMessage({ cmd, ...args }).catch(() => null)
   : Promise.resolve(null)
@@ -85,7 +87,7 @@ onSchemeChange(refreshLook)
 window.leggio = {
   render(a) {
     const fresh = a.fresh || state.first
-    const keepY = scrollY
+    const keepY = scroller.scrollTop
     Object.assign(state, { prefs: a.prefs || state.prefs, path: a.path || '', name: a.name || '', text: a.text })
     const b = document.querySelector('base') || document.head.appendChild(document.createElement('base'))
     b.href = a.base
@@ -111,10 +113,10 @@ window.leggio = {
       if (a.find) setTimeout(() => window.leggioFind(a.find), 400)
       else if (a.anchor) setTimeout(() => document.getElementById(a.anchor)?.scrollIntoView({ block: 'start' }), 60)
       else if (a.savedY > 400) {
-        scrollTo(0, a.savedY)
-        ui.toast('Ripreso da dove eri', "Torna all'inizio", () => scrollTo({ top: 0, behavior: 'smooth' }))
-      } else scrollTo(0, 0)
-    } else { html.classList.add('settled'); scrollTo(0, keepY) }
+        scroller.scrollTo(0, a.savedY)
+        ui.toast('Ripreso da dove eri', "Torna all'inizio", () => scroller.scrollTo({ top: 0, behavior: 'smooth' }))
+      } else scroller.scrollTo(0, 0)
+    } else { html.classList.add('settled'); scroller.scrollTo(0, keepY) }
     state.first = false
   },
   cmd: name => ui.cmd(name),
@@ -187,6 +189,7 @@ function polish() {
       head.cells[c].classList.add('sortable')
       const cells = rows.map(r => r.cells[c]).filter(Boolean)
       const vals = cells.map(td => td.textContent.trim()).filter(v => v && v !== '-' && v !== '—')
+      if (c > 0 && vals.every(v => v.length <= 16)) cells.forEach(td => td.classList.add('short'))
       if (vals.length && vals.every(v => /^[~≈<>±+\-−]?\s?[€$£]?\s?\d[\d.,'\s]*\s?(%|[a-zA-Zµμ€$£Ω°/]{0,5})$/.test(v))) {
         head.cells[c].classList.add('num'); cells.forEach(td => td.classList.add('num'))
       }
@@ -259,5 +262,5 @@ export async function renderMermaid() {
   }
 }
 
-startFluid($('#fluid'))
+startFluid($('#bg'))
 initUI()

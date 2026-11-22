@@ -1,13 +1,14 @@
-/* Black like Linear, white like Apple: the Mac decides. One small accent (set by themes.js) is the only colour. */
+/* A dark (or white) reading panel floating on a slow colour field, like Raycast's site. The Mac decides dark or light. */
 :root {
-  --bg: #08090a; --surface: #111214; --raised: #17181b;
+  --bg: #0c0d10; --surface: #14151a; --raised: #1b1c21;
   --text: #f7f8f8; --body: #c9cdd3; --muted: #8a8f98;
-  --line: #1d1e22; --line-strong: #2c2d32;
+  --line: #212228; --line-strong: #2f3037;
   --accent: #9d9bf7;
   --sans: -apple-system, 'SF Pro Text', system-ui, sans-serif;
   --display: -apple-system, 'SF Pro Display', system-ui, sans-serif;
   --mono: ui-monospace, 'SF Mono', Menlo, monospace;
-  --measure: 680px;
+  --measure: 860px; --prose: 700px;
+  --ft: 40px; --fx: 24px; --fb: 24px; --radius: 14px;
   --sw: 0px;
   --ease: cubic-bezier(.2, .8, .2, 1);
   --shadow: 0 24px 60px -24px rgba(0, 0, 0, .8);
@@ -16,55 +17,59 @@
   --note: #6e9bff; --tip: #4cc9b0; --important: #b38cff; --warning: #f5b544; --caution: #ff6b6b;
 }
 html.light {
-  --bg: #ffffff; --surface: #f5f5f7; --raised: #ffffff;
+  --bg: #fcfcfd; --surface: #f3f4f7; --raised: #ffffff;
   --text: #1d1d1f; --body: #3a3a3c; --muted: #6e6e73;
-  --line: #ebebef; --line-strong: #d2d2d7;
+  --line: #e9eaef; --line-strong: #d9dbe1;
   --shadow: 0 24px 60px -28px rgba(0, 0, 0, .28);
   --k: #9b2393; --s: #c41a16; --n: #1c00cf; --c: #5d6c79; --t: #0b4f79; --f: #326d74;
   --note: #2f63c8; --tip: #1f8a70; --important: #7444c4; --warning: #a8670d; --caution: #c2392f;
 }
-html.side { --sw: 264px }
+html.side { --sw: 250px }
 @media (max-width: 1020px) { html.side { --sw: 0px } }
 
 * { box-sizing: border-box }
-html { background: var(--bg); color-scheme: dark }
-html.light { color-scheme: light }
+html { background: #07080b; color-scheme: dark }
+html.light { background: #eef0f5; color-scheme: light }
 body {
-  margin: 0; background: var(--bg); color: var(--body);
-  font: 17.5px/1.7 var(--sans); letter-spacing: -.003em;
-  -webkit-font-smoothing: antialiased; transition: background .4s, color .4s;
+  margin: 0; height: 100vh; overflow: hidden; color: var(--body);
+  font: 16px/1.68 var(--sans); letter-spacing: -.003em;
+  -webkit-font-smoothing: antialiased;
 }
+/* The colour field fills the window; the panel floats on it with a margin all round. */
+#bg { position: fixed; inset: 0; width: 100%; height: 100%; display: block }
+#panel { position: fixed; top: var(--ft); left: var(--fx); right: var(--fx); bottom: var(--fb); overflow-y: auto; overflow-x: hidden; outline: none;
+  border-radius: var(--radius); background: var(--bg); border: 1px solid rgba(255, 255, 255, .08); box-shadow: 0 12px 32px -12px rgba(0, 0, 0, .55); transition: background .4s }
+.light #panel { border-color: rgba(0, 0, 0, .07); box-shadow: 0 24px 60px -16px rgba(30, 40, 80, .22) }
 ::selection { background: color-mix(in srgb, var(--accent) 35%, transparent) }
 ::-webkit-scrollbar { width: 10px; height: 10px }
 ::-webkit-scrollbar-thumb { background: var(--line-strong); border-radius: 10px; border: 3px solid transparent; background-clip: content-box }
 ::-webkit-scrollbar-track { background: transparent }
 button { font: inherit; color: inherit }
 
-#progress { position: fixed; top: 0; left: 0; right: 0; height: 2px; z-index: 60; transform-origin: 0 50%; transform: scaleX(0); background: var(--accent) }
 
 /* ====================== Page ====================== */
-.page { padding: 104px 0 170px var(--sw); display: grid; grid-template-columns: 1fr min(var(--measure), calc(100% - 64px)) 1fr; transition: padding-left .45s var(--ease) }
+.page { padding: 72px 0 150px var(--sw); display: grid; grid-template-columns: 1fr min(var(--measure), calc(100% - 112px)) 1fr; transition: padding-left .45s var(--ease) }
 .head, #doc { grid-column: 2; min-width: 0 }
 
-#crumb { font: 500 13px/1.4 var(--sans); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+#crumb { font: 500 12.5px/1.4 var(--sans); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
 #crumb i { font-style: normal; margin: 0 .5em; opacity: .6 }
 #crumb b { color: var(--text); font-weight: 500 }
-#title { font: 700 clamp(42px, 5.8vw, 74px)/1.03 var(--display); letter-spacing: -.035em; color: var(--text); margin: 16px 0 22px; text-wrap: balance }
-#lead { font: 400 21px/1.5 var(--sans); color: var(--muted); margin: 0 0 24px; text-wrap: pretty; letter-spacing: -.01em }
+#title { font: 700 clamp(34px, 3.6vw, 48px)/1.07 var(--display); letter-spacing: -.032em; color: var(--text); margin: 14px 0 16px; text-wrap: balance; max-width: 820px }
+#lead { font: 400 18.5px/1.55 var(--sans); color: var(--muted); margin: 0 0 20px; text-wrap: pretty; letter-spacing: -.01em; max-width: 640px }
 #lead:empty { display: none }
 #lead a { color: var(--text) }
-#meta { display: flex; flex-wrap: wrap; gap: 6px 20px; font: 500 13px/1 var(--sans); color: var(--muted) }
+#meta { display: flex; flex-wrap: wrap; gap: 6px 18px; font: 500 12.5px/1 var(--sans); color: var(--muted); margin-bottom: 56px }
 #meta .ctx { display: inline-flex; align-items: center; gap: 8px; color: var(--text) }
 #meta .ctx i { width: 7px; height: 7px; border-radius: 50%; background: var(--accent) }
 
-/* Cover: wide dark picture under the title */
-.cover { grid-column: 1 / -1; justify-self: center; position: relative; width: min(1120px, calc(100% - 64px)); aspect-ratio: 2.35 / 1; max-height: 480px;
-  margin: 52px 0 76px; border-radius: 22px; overflow: hidden; background: #050506; box-shadow: var(--shadow); border: 1px solid var(--line) }
-.cover canvas, .cover img { position: absolute; inset: 0; width: 100%; height: 100%; display: block; object-fit: cover }
-.has-photo .cover canvas { display: none }
+/* Cover: only when the file has a photo */
+.cover { display: none; grid-column: 2; position: relative; aspect-ratio: 2.35 / 1; margin: -20px 0 56px; border-radius: 14px; overflow: hidden; border: 1px solid var(--line); box-shadow: var(--shadow) }
+.has-photo .cover { display: block }
+.cover img { position: absolute; inset: 0; width: 100%; height: 100%; display: block; object-fit: cover }
 
 /* ====================== Text ====================== */
-#doc p { margin: 0 0 1.15em; text-wrap: pretty; hyphens: auto }
+#doc p { margin: 0 0 1.1em; text-wrap: pretty; hyphens: auto }
+#doc p, #doc ul, #doc ol, #doc blockquote, #doc dl { max-width: var(--prose) }
 #doc strong { font-weight: 600; color: var(--text) }
 #doc a { color: var(--text); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: .22em; text-decoration-color: var(--line-strong); transition: text-decoration-color .2s }
 #doc a:hover { text-decoration-color: var(--text) }
@@ -72,11 +77,14 @@ button { font: inherit; color: inherit }
 #doc mark { background: color-mix(in srgb, var(--accent) 30%, transparent); color: var(--text); padding: 0 .15em; border-radius: 3px }
 #doc sub, #doc sup { line-height: 0 }
 
-#doc h1, #doc h2, #doc h3, #doc h4, #doc h5, #doc h6 { position: relative; color: var(--text); text-wrap: balance; scroll-margin-top: 60px; font-family: var(--display) }
-#doc h1 { font-size: 2.1em; font-weight: 700; line-height: 1.1; letter-spacing: -.03em; margin: 2em 0 .55em }
-#doc h2 { font-size: 1.78em; font-weight: 700; line-height: 1.15; letter-spacing: -.028em; margin: 2.3em 0 .55em }
+#doc h1, #doc h2, #doc h3, #doc h4, #doc h5, #doc h6 { position: relative; color: var(--text); text-wrap: balance; scroll-margin-top: 40px; font-family: var(--display) }
+#doc h1 { font-size: 1.9em; font-weight: 700; line-height: 1.1; letter-spacing: -.03em; margin: 2em 0 .55em }
+#doc h2 { font-size: 1.5em; font-weight: 650; line-height: 1.25; letter-spacing: -.02em; margin: 2.6em 0 .8em }
+#doc { counter-reset: sec }
+#doc .sec { counter-increment: sec }
+#doc .sec > h2::before { content: counter(sec, decimal-leading-zero); font: 600 12px var(--mono); color: var(--accent); margin-right: 12px; vertical-align: .25em }
 #doc > .sec:first-child h2 { margin-top: 0 }
-#doc h3 { font-size: 1.24em; font-weight: 650; line-height: 1.3; letter-spacing: -.018em; margin: 1.9em 0 .4em }
+#doc h3 { font-size: 1.15em; font-weight: 650; line-height: 1.3; letter-spacing: -.018em; margin: 1.9em 0 .4em }
 #doc h4 { font-size: 1.02em; font-weight: 650; margin: 1.8em 0 .35em }
 #doc h5, #doc h6 { font-size: .95em; font-weight: 600; margin: 1.6em 0 .3em }
 #doc h6 { color: var(--muted) }
@@ -133,19 +141,19 @@ button { font: inherit; color: inherit }
 .hljs-meta, .hljs-deletion { color: var(--muted) }
 
 /* Tables: a closed box, ruled like a Numbers sheet, compact rows */
-.table { --out: clamp(0px, (100vw - var(--sw) - 64px - var(--measure)) / 2, 120px); position: relative; margin: 2em calc(-1 * var(--out)) }
+.table { position: relative; margin: 1.6em 0 2em }
 .tbl-scroll { overflow-x: auto; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--surface) }
 .tbl-tools { position: absolute; right: 0; bottom: 100%; padding-bottom: 6px; display: flex; gap: 4px; opacity: 0; transition: opacity .2s }
 .table:hover .tbl-tools { opacity: 1 }
 .tbl-tools button { font: 500 11.5px/1 var(--sans); padding: 5px 9px; border-radius: 7px; border: 0; background: transparent; color: var(--muted); cursor: pointer }
 .tbl-tools button:hover { color: var(--text); background: var(--surface) }
-#doc table, #viewer table { border-collapse: collapse; width: 100%; font-size: 14px; line-height: 1.45; font-variant-numeric: tabular-nums }
-#doc th, #viewer th { font: 500 12px/1.3 var(--sans); color: var(--muted); text-align: left; padding: 9px 12px; background: var(--raised); border-bottom: 1px solid var(--line-strong); border-right: 1px solid var(--line); white-space: nowrap; user-select: none }
+#doc table, #viewer table { border-collapse: collapse; width: 100%; font-size: 13.5px; line-height: 1.45; font-variant-numeric: tabular-nums }
+#doc th, #viewer th { font: 600 11.5px/1.3 var(--sans); letter-spacing: .01em; color: var(--muted); text-align: left; padding: 10px 14px; background: var(--raised); border-bottom: 1px solid var(--line-strong); border-right: 1px solid var(--line); white-space: nowrap; user-select: none }
 th.sortable { cursor: pointer; transition: color .2s }
 th.sortable:hover { color: var(--text) }
 th[data-dir]::after { content: ' ↑'; color: var(--text) }
 th[data-dir=desc]::after { content: ' ↓' }
-#doc td, #viewer td { padding: 8px 12px; border-bottom: 1px solid var(--line); border-right: 1px solid var(--line); vertical-align: top }
+#doc td, #viewer td { padding: 10px 14px; border-bottom: 1px solid var(--line); border-right: 1px solid var(--line); vertical-align: top }
 #doc th:last-child, #doc td:last-child, #viewer th:last-child, #viewer td:last-child { border-right: 0 }
 #doc tr:last-child td, #viewer tr:last-child td { border-bottom: 0 }
 #doc tbody tr:nth-child(even) td, #viewer tbody tr:nth-child(even) td { background: color-mix(in srgb, var(--text) 1.8%, transparent) }
@@ -153,13 +161,14 @@ th[data-dir=desc]::after { content: ' ↓' }
 #doc tbody tr:hover td, #viewer tbody tr:hover td { background: color-mix(in srgb, var(--accent) 6%, transparent) }
 #doc .num, #viewer .num { text-align: right; white-space: nowrap }
 #doc td code { font-size: .86em; overflow-wrap: anywhere }
-.path { display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px 2px 6px; border: 0; border-radius: 6px; background: color-mix(in srgb, var(--text) 5%, transparent); font: 500 12.5px/1.5 var(--sans); color: var(--text); white-space: nowrap; cursor: pointer; vertical-align: 1px; transition: background .2s }
+.path { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; padding: 2px 8px 2px 6px; border: 0; border-radius: 6px; background: color-mix(in srgb, var(--text) 5%, transparent); font: 500 12.5px/1.5 var(--sans); color: var(--text); white-space: nowrap; cursor: pointer; vertical-align: 1px; transition: background .2s }
 .path:hover { background: color-mix(in srgb, var(--text) 10%, transparent) }
 .path svg { width: 13px; height: 13px; stroke-width: 1.9; flex: none; color: var(--muted) }
 .path.is-dir svg { color: var(--accent) } .path.is-file svg { color: #ff7a7a } .path.is-app svg { color: #8ea2ff }
 .path > span { flex: none; white-space: nowrap }
-.path .par { color: var(--muted); font-weight: 400 }
-#doc td:has(> .path:only-child) { white-space: nowrap; width: 1% }
+.path .par { flex: 0 1 auto; min-width: 2ch; overflow: hidden; text-overflow: ellipsis; color: var(--muted); font-weight: 400 }
+#doc td.short { white-space: nowrap }
+#doc td:first-child { min-width: 180px }
 .path .sep { color: var(--muted); opacity: .5 }
 
 /* Alerts: quiet card, colour only on the icon and title */
@@ -176,7 +185,6 @@ th[data-dir=desc]::after { content: ' ↓' }
 #doc blockquote p:last-child:not(:only-child) { margin: 0; font: 500 14px/1.4 var(--sans); color: var(--muted); letter-spacing: 0 }
 
 /* Images and diagrams go wide, like Apple Newsroom */
-#doc figure, .mermaid, .mermaid-src { --wide: min(1120px, calc(100vw - var(--sw) - 64px)); width: var(--wide); margin-left: calc((100% - var(--wide)) / 2); margin-right: 0 }
 #doc figure { margin-top: 2.6em; margin-bottom: 2.6em; text-align: center }
 #doc img { max-width: 100%; height: auto; border-radius: 18px; cursor: zoom-in }
 #doc figure img { box-shadow: var(--shadow) }
@@ -214,19 +222,20 @@ th[data-dir=desc]::after { content: ' ↓' }
 @media (prefers-reduced-motion: reduce) { .go .head > *, .go .cover, .go #doc .blk { animation: none } }
 
 /* ====================== Sidebar ====================== */
-#side { position: fixed; z-index: 30; left: 0; top: 0; bottom: 0; width: 264px; padding: 52px 14px 14px; display: flex; flex-direction: column;
-  background: var(--bg); border-right: 1px solid var(--line); transform: translateX(-102%); transition: transform .45s var(--ease); font: 13.5px/1.4 var(--sans) }
-.side #side { transform: none }
-@media (max-width: 1020px) { .side #side { transform: translateX(-102%) } .peek #side { transform: none; box-shadow: 30px 0 60px -30px rgba(0, 0, 0, .6) } }
-.tabs { display: flex; gap: 2px; padding: 3px; border-radius: 9px; background: var(--surface); margin-bottom: 16px }
+#side { position: fixed; z-index: 30; left: calc(var(--fx) + 1px); top: calc(var(--ft) + 1px); bottom: calc(var(--fb) + 1px); width: 250px; padding: 22px 14px 14px; display: flex; flex-direction: column;
+  border-radius: var(--radius) 0 0 var(--radius); background: color-mix(in srgb, var(--surface) 55%, var(--bg)); border-right: 1px solid var(--line);
+  opacity: 0; transform: translateX(-10px); pointer-events: none; transition: opacity .3s, transform .45s var(--ease); font: 13px/1.4 var(--sans) }
+.side #side { opacity: 1; transform: none; pointer-events: auto }
+@media (max-width: 1020px) { .side #side { opacity: 0; pointer-events: none } .peek #side { opacity: 1; transform: none; pointer-events: auto; box-shadow: 30px 0 60px -30px rgba(0, 0, 0, .6) } }
+.tabs { display: flex; gap: 2px; padding: 3px; border-radius: 9px; background: var(--surface); margin-bottom: 18px; font-size: 12.5px }
 .tabs button { flex: 1; border: 0; background: none; padding: 6px; border-radius: 7px; cursor: pointer; color: var(--muted); font-weight: 500; transition: all .2s }
 .tabs button.sel { background: var(--line-strong); color: var(--text) }
 .light .tabs button.sel { background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, .12) }
 .pane { flex: 1; overflow-y: auto; margin: 0 -4px; padding: 0 4px; position: relative }
 .pane[hidden] { display: none }
 #outline .rail { position: absolute; left: 14px; top: 10px; bottom: 10px; width: 1px; background: var(--line-strong) }
-#outline .rail i { position: absolute; left: 0; top: 0; width: 100%; background: var(--text); opacity: .5; transition: height .2s }
-#outline a { position: relative; display: block; padding: 6px 8px 6px 30px; border-radius: 7px; color: var(--muted); text-decoration: none; transition: color .2s, background .2s }
+#outline .rail i { position: absolute; left: 0; top: 0; width: 100%; background: var(--accent); transition: height .2s }
+#outline a { position: relative; display: block; text-wrap: balance; padding: 6px 8px 6px 30px; border-radius: 7px; color: var(--muted); text-decoration: none; transition: color .2s, background .2s }
 #outline a::before { content: ''; position: absolute; left: 11.5px; top: 12px; width: 7px; height: 7px; border-radius: 50%; background: var(--bg); border: 1.5px solid var(--line-strong); transition: all .3s var(--ease) }
 #outline a.h3 { padding-left: 42px; font-size: 13px }
 #outline a.h3::before { left: 12.5px; width: 5px; height: 5px; top: 13px }
@@ -241,15 +250,10 @@ th[data-dir=desc]::after { content: ' ↓' }
 .file:hover { background: var(--surface); color: var(--text) }
 .file.cur { background: var(--surface); color: var(--text); font-weight: 500 }
 .empty { color: var(--muted); font-size: 13px; padding: 6px 8px }
-.side-ft { display: flex; align-items: center; gap: 12px; padding: 14px 6px 2px; border-top: 1px solid var(--line); margin-top: 10px }
-.side-ft b { display: block; font-weight: 600; font-size: 13px; color: var(--text) }
-.side-ft span { font-size: 12px; color: var(--muted) }
-.ring svg { display: block; width: 32px; height: 32px; transform: rotate(-90deg) }
-.ring circle { fill: none; stroke: var(--line-strong); stroke-width: 3 }
-.ring #ring { stroke: var(--text); stroke-linecap: round; stroke-dasharray: 97.4; stroke-dashoffset: 97.4; transition: stroke-dashoffset .3s }
+.side-ft { padding: 12px 8px 4px; margin-top: 10px; font-size: 12.5px; color: var(--muted) }
 
 /* ====================== Dock ====================== */
-#dock { position: fixed; z-index: 40; bottom: 20px; left: calc(var(--sw) + (100vw - var(--sw)) / 2); transform: translateX(-50%);
+#dock { position: fixed; z-index: 40; bottom: calc(var(--fb) + 16px); left: calc(var(--fx) + var(--sw) + (100vw - 2 * var(--fx) - var(--sw)) / 2); transform: translateX(-50%);
   display: flex; align-items: center; gap: 2px; padding: 5px; border-radius: 16px; background: var(--raised); border: 1px solid var(--line-strong); box-shadow: var(--shadow);
   transition: transform .45s var(--ease), opacity .35s, left .45s var(--ease); font: 500 12.5px/1 var(--sans) }
 #dock.away { transform: translate(-50%, 150%); opacity: 0 }
@@ -267,7 +271,7 @@ th[data-dir=desc]::after { content: ' ↓' }
 #tip.on { opacity: 1 }
 
 /* Popover */
-.pop { position: fixed; z-index: 45; bottom: 76px; width: 300px; padding: 14px; border-radius: 16px; background: var(--raised); border: 1px solid var(--line-strong);
+.pop { position: fixed; z-index: 45; bottom: calc(var(--fb) + 72px); width: 300px; padding: 14px; border-radius: 16px; background: var(--raised); border: 1px solid var(--line-strong);
   box-shadow: var(--shadow); font: 13.5px/1.35 var(--sans); color: var(--text);
   opacity: 0; transform: translateY(8px); pointer-events: none; transition: opacity .2s, transform .3s var(--ease) }
 .pop.on { opacity: 1; transform: none; pointer-events: auto }
@@ -319,13 +323,13 @@ th[data-dir=desc]::after { content: ' ↓' }
 .peek { max-height: 260px; overflow: hidden; -webkit-mask-image: linear-gradient(#000 70%, transparent); mask-image: linear-gradient(#000 70%, transparent); font-size: 13.5px }
 .peek h1, .peek h2, .peek h3 { font: 700 1.3em/1.2 var(--display); color: var(--text); margin: 0 0 .4em; letter-spacing: -.02em }
 .peek-ft { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); font-size: 12px; color: var(--muted) }
-#toast { position: fixed; z-index: 55; bottom: 80px; left: calc(var(--sw) + (100vw - var(--sw)) / 2); transform: translate(-50%, 14px); display: flex; align-items: center; gap: 12px;
+#toast { position: fixed; z-index: 55; bottom: calc(var(--fb) + 76px); left: calc(var(--fx) + var(--sw) + (100vw - 2 * var(--fx) - var(--sw)) / 2); transform: translate(-50%, 14px); display: flex; align-items: center; gap: 12px;
   padding: 9px 9px 9px 16px; border-radius: 12px; font: 500 13.5px/1 var(--sans); background: var(--text); color: var(--bg); box-shadow: var(--shadow);
   opacity: 0; pointer-events: none; transition: opacity .25s, transform .4s var(--ease) }
 #toast.on { opacity: 1; transform: translate(-50%, 0); pointer-events: auto }
 #toast:not(:has(button)) { padding-right: 16px }
 #toast button { border: 0; border-radius: 8px; padding: 7px 10px; background: color-mix(in srgb, var(--bg) 14%, transparent); cursor: pointer; font-weight: 600 }
-#find { position: fixed; z-index: 50; top: 44px; right: 16px; display: flex; align-items: center; gap: 10px; padding: 7px 12px 7px 14px; border-radius: 12px;
+#find { position: fixed; z-index: 50; top: calc(var(--ft) + 12px); right: calc(var(--fx) + 14px); display: flex; align-items: center; gap: 10px; padding: 7px 12px 7px 14px; border-radius: 12px;
   background: var(--raised); border: 1px solid var(--line-strong); box-shadow: var(--shadow); font: 12.5px var(--sans); color: var(--muted);
   opacity: 0; transform: translateY(-8px); pointer-events: none; transition: all .2s var(--ease) }
 #find.on { opacity: 1; transform: none; pointer-events: auto }
@@ -354,7 +358,8 @@ th[data-dir=desc]::after { content: ' ↓' }
 /* Print / PDF: white, no app chrome */
 @media print {
   :root, html.light { --bg: #fff; --text: #111; --body: #222; --surface: #f5f5f7; --muted: #666; --line: #e5e5e5; --line-strong: #ccc; --sw: 0px }
-  #side, #dock, #progress, #find, #palette, .pop, #toast, #tip, .cover, .fold, .tbl-tools, .code-hd button { display: none !important }
+  #side, #dock, #bg, #find, #palette, .pop, #toast, #tip, .cover, .fold, .tbl-tools, .code-hd button { display: none !important }
+  body { height: auto; overflow: visible } #panel { position: static; overflow: visible; border: 0; box-shadow: none; border-radius: 0 }
   .page { padding: 0 }
   .head > *, #doc .blk { animation: none !important; opacity: 1 !important }
   .sec.folded .sec-body { display: block }

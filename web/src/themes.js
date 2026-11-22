@@ -37,55 +37,58 @@ const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t)
 const dark = matchMedia('(prefers-color-scheme: dark)')
 export const isDark = () => dark.matches
 
+// Background behind the reading panel: the document's accent on the left, indigo on the right, magenta low.
 export function applyLook(context) {
-  const r = document.documentElement
-  r.classList.toggle('light', !dark.matches)
+  const r = document.documentElement, light = !dark.matches
+  r.classList.toggle('light', light)
   r.style.setProperty('--accent', ACCENTS[context])
-  // The cover stays dark in both modes (like a photo); the accent only tints its brightest smoke.
-  const a = hex(ACCENTS[context])
-  fluid.target = [[0, 0, 0], [.2, .2, .22], mix([.92, .92, .96], a, .25)]
+  const a = hex(ACCENTS[context]), indigo = hex('#4f46e5'), magenta = hex('#a21caf')
+  fluid.target = light
+    ? [hex('#eef0f5'), mix([1, 1, 1], a, .38), mix([1, 1, 1], indigo, .25), mix([1, 1, 1], magenta, .18)]
+    : [hex('#0a0b12'), a, mix(indigo, [1, 1, 1], .08), magenta]
 }
 export const onSchemeChange = fn => dark.addEventListener('change', fn)
 
-// ---------- Moving cover (domain-warped noise, slow) ----------
-export const fluid = { target: [[.02, .02, .02], [.15, .15, .17], [.78, .79, .83]], cur: null, on: true }
+// ---------- Moving colour field (domain-warped noise, very slow, half resolution) ----------
+export const fluid = { target: [[.03, .03, .04], [.1, .4, .35], [.25, .22, .8], [.5, .1, .55]], cur: null, on: true }
 
 export function startFluid(canvas) {
   const g = canvas.getContext('webgl', { antialias: false })
   if (!g) return
-  const FS = `precision highp float;uniform vec2 r;uniform float t;uniform vec3 c0,c1,c2;
+  const FS = `precision highp float;uniform vec2 r;uniform float t;uniform vec3 c0,c1,c2,c3;
 float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
 float fbm(vec2 p){float v=0.,a=.5;for(int k=0;k<5;k++){v+=a*n(p);p*=2.02;a*=.5;}return v;}
-void main(){vec2 uv=gl_FragCoord.xy/r;vec2 p=uv*vec2(r.x/r.y,1.)*1.3;float s=t*.03;
-vec2 q=vec2(fbm(p+s),fbm(p+vec2(5.2,1.3)-s));vec2 w=vec2(fbm(p+3.*q+vec2(1.7,9.2)+s*1.3),fbm(p+3.*q+vec2(8.3,2.8)-s));
-float f=fbm(p+3.*w);vec3 col=mix(c0,c1,smoothstep(.2,.8,f));col=mix(col,c2,smoothstep(.35,.85,f*length(q)*1.25));
-vec2 v=uv-.5;col*=1.-dot(v,v)*1.5;gl_FragColor=vec4(col,1.);}`
+void main(){vec2 uv=gl_FragCoord.xy/r;vec2 p=uv*vec2(r.x/r.y,1.)*1.2;float s=t*.02;
+vec2 q=vec2(fbm(p+s),fbm(p+vec2(5.2,1.3)-s));vec2 w=vec2(fbm(p+2.*q+vec2(1.7,9.2)+s),fbm(p+2.*q+vec2(8.3,2.8)-s*.7));
+float f=fbm(p+2.5*w);vec3 col=c0;
+col=mix(col,c1,smoothstep(.2,.65,f)*smoothstep(.75,.05,uv.x+q.y-.5+(1.-uv.y)*.2));
+col=mix(col,c2,smoothstep(.2,.65,f)*smoothstep(.4,.95,uv.x+q.x-.5+uv.y*.15));
+col=mix(col,c3,smoothstep(.3,.7,w.y)*smoothstep(.65,.0,uv.y));
+gl_FragColor=vec4(col,1.);}`
   const sh = (ty, src) => { const s = g.createShader(ty); g.shaderSource(s, src); g.compileShader(s); return s }
   const pr = g.createProgram()
   g.attachShader(pr, sh(g.VERTEX_SHADER, 'attribute vec2 a;void main(){gl_Position=vec4(a,0,1);}'))
   g.attachShader(pr, sh(g.FRAGMENT_SHADER, FS)); g.linkProgram(pr); g.useProgram(pr)
   g.bindBuffer(g.ARRAY_BUFFER, g.createBuffer())
   g.bufferData(g.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), g.STATIC_DRAW)
-  const a = g.getAttribLocation(pr, 'a'); g.enableVertexAttribArray(a); g.vertexAttribPointer(a, 2, g.FLOAT, false, 0, 0)
+  const at = g.getAttribLocation(pr, 'a'); g.enableVertexAttribArray(at); g.vertexAttribPointer(at, 2, g.FLOAT, false, 0, 0)
   const U = k => g.getUniformLocation(pr, k)
   const fit = () => {
-    const d = Math.min(devicePixelRatio, 1.5)
-    canvas.width = canvas.clientWidth * d; canvas.height = canvas.clientHeight * d
+    canvas.width = canvas.clientWidth * .5; canvas.height = canvas.clientHeight * .5
     g.viewport(0, 0, canvas.width, canvas.height); g.uniform2f(U('r'), canvas.width, canvas.height)
   }
   fit(); new ResizeObserver(fit).observe(canvas)
-  // Only animate while the cover is on screen.
-  let visible = true
-  new IntersectionObserver(([e]) => { const was = visible; visible = e.isIntersecting; if (visible && !was) requestAnimationFrame(loop) }).observe(canvas)
-  const t0 = performance.now() - 30000
+  const t0 = performance.now() - 40000
+  let odd = false
   function loop() {
+    requestAnimationFrame(loop)
+    if ((odd = !odd)) return // ~30 fps is plenty for something this slow
     fluid.cur ||= fluid.target.map(c => c.slice())
-    fluid.cur = fluid.cur.map((c, i) => mix(c, fluid.target[i], .05))
-    ;['c0', 'c1', 'c2'].forEach((k, i) => g.uniform3fv(U(k), fluid.cur[i]))
-    g.uniform1f(U('t'), fluid.on ? (performance.now() - t0) / 1000 : 30)
+    fluid.cur = fluid.cur.map((c, i) => mix(c, fluid.target[i], .06))
+    ;['c0', 'c1', 'c2', 'c3'].forEach((k, i) => g.uniform3fv(U(k), fluid.cur[i]))
+    g.uniform1f(U('t'), fluid.on ? (performance.now() - t0) / 1000 : 40)
     g.drawArrays(g.TRIANGLE_STRIP, 0, 4)
-    if (visible) requestAnimationFrame(loop)
   }
   requestAnimationFrame(loop)
 }
