@@ -275,6 +275,8 @@ function clicks() {
     const fold = t.closest('.fold'); if (fold) { fold.closest('.sec').classList.toggle('folded'); return }
 
     const th = t.closest('th.sortable'); if (th) { sortTable(th); return }
+    const path = t.closest('.path')
+    if (path) { Promise.resolve(native('finder', { path: path.dataset.path })).then(ok => ok || toast('Non trovato: ' + path.dataset.path)); return }
     const tb = t.closest('[data-tbl]')
     if (tb) {
       const table = tb.closest('.table').querySelector('table')
@@ -344,8 +346,11 @@ function sortTable(th) {
     const v = num ? (numVal(x) || 0) - (numVal(y) || 0) : x.localeCompare(y, 'it', { numeric: true })
     return dir === 'asc' ? v : -v
   })
+  // Rows glide from their old place to the new one.
+  const before = new Map([...body.rows].map(r => [r, r.getBoundingClientRect().top]))
   rows.forEach(r => body.appendChild(r))
-  body.animate([{ opacity: .35 }, { opacity: 1 }], { duration: 260 })
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return
+  rows.forEach(r => { const d = before.get(r) - r.getBoundingClientRect().top; if (d) r.animate([{ transform: `translateY(${d}px)` }, { transform: 'none' }], { duration: 520, easing: 'cubic-bezier(.2,.8,.2,1)' }) })
 }
 const toCSV = t => [...t.rows].map(r => [...r.cells].map(c => { const v = c.innerText.trim(); return /[",;\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v }).join(',')).join('\n')
 

@@ -195,6 +195,13 @@ final class Reader: NSWindowController, NSWindowDelegate, WKNavigationDelegate {
         case "forward": goForward(nil); reply(nil, nil)
         case "edit": openInEditor(nil); reply(nil, nil)
         case "reveal": revealInFinder(nil); reply(nil, nil)
+        case "finder":
+            // A path written in the document, relative to the document's folder.
+            let raw = (b["path"] as? String ?? "").replacingOccurrences(of: "~", with: NSHomeDirectory(), options: .anchored)
+            let f = raw.hasPrefix("/") ? URL(fileURLWithPath: raw) : url.deletingLastPathComponent().appendingPathComponent(raw)
+            let ok = FileManager.default.fileExists(atPath: f.path)
+            if ok { NSWorkspace.shared.activateFileViewerSelecting([f]) }
+            reply(ok, nil)
         case "print": printPage(nil); reply(nil, nil)
         case "copy":
             NSPasteboard.general.clearContents()

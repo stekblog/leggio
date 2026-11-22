@@ -10,6 +10,7 @@ import 'katex/dist/katex.min.css'
 import './style.css'
 import { detectContext, applyLook, startFluid, fluid, isDark, onSchemeChange, CONTEXT_NAMES } from './themes.js'
 import { initUI, ui } from './ui.js'
+import { createElement, Folder, FileText, AppWindow } from 'lucide'
 
 hljs.registerLanguage('matlab', matlab)
 hljs.registerAliases(['octave'], { languageName: 'matlab' })
@@ -172,9 +173,13 @@ function polish() {
   })
 
   doc.querySelectorAll('table').forEach(t => {
-    t.querySelectorAll('td code').forEach(c => { c.innerHTML = c.innerHTML.replace(/([/_])/g, '$1<wbr>') })
+    t.querySelectorAll('td code').forEach(c => {
+      const p = c.textContent.trim()
+      if (/^[~/]?[\w.\- ]+(\/[\w.\- ]*)+$|^[\w\-]+\.(pdf|app|md|png|jpe?g|zip|csv|xlsx?|docx?|kicad_\w+|step|stl)$/i.test(p)) c.replaceWith(pathChip(p))
+      else c.innerHTML = c.innerHTML.replace(/([/_])/g, '$1<wbr>')
+    })
     const wrap = document.createElement('div'); wrap.className = 'table'
-    t.replaceWith(wrap); wrap.appendChild(t)
+    t.replaceWith(wrap); const sc = document.createElement('div'); sc.className = 'tbl-scroll'; sc.appendChild(t); wrap.appendChild(sc)
     wrap.insertAdjacentHTML('afterbegin', '<div class="tbl-tools"><button data-tbl="csv" type="button">Copia CSV</button><button data-tbl="max" type="button">Espandi</button></div>')
     const rows = [...(t.tBodies[0]?.rows || [])], head = t.tHead?.rows[0]
     if (!rows.length || !head) return
@@ -207,6 +212,18 @@ function polish() {
   doc.querySelectorAll(':scope > *:not(.sec), .sec > h2, .sec-body > *').forEach(el => {
     el.classList.add('blk'); el.style.setProperty('--i', Math.min(i++, 16))
   })
+}
+
+// A file path in a table becomes a small label: icon by kind, parent folder dimmed, name; click shows it in Finder.
+const pretty = s => s.replace(/_/g, ' ').trim()
+function pathChip(p) {
+  const parts = p.replace(/\/$/, '').split('/').filter(Boolean), name = parts.pop() || p
+  const kind = /\.app$/i.test(name) ? 'app' : /\.\w{2,10}$/.test(name) && !p.endsWith('/') ? 'file' : 'dir'
+  const b = document.createElement('button'); b.type = 'button'; b.className = 'path is-' + kind; b.dataset.path = p; b.title = p
+  b.append(createElement({ dir: Folder, file: FileText, app: AppWindow }[kind]))
+  if (parts.length) b.insertAdjacentHTML('beforeend', `<span class="par">${esc(pretty(parts.at(-1)))}</span><span class="sep">›</span>`)
+  b.insertAdjacentHTML('beforeend', `<span>${esc(pretty(kind === 'dir' ? name : name.replace(/\.\w+$/, '')))}</span>`)
+  return b
 }
 
 // ---------- Mermaid: loaded only when a document has a diagram ----------
