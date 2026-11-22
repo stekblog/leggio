@@ -117,7 +117,9 @@ body {
 }
 
 /* ---------- Tables: no grid, light header, numbers aligned ---------- */
-.table { margin: 1.6em 0; overflow-x: auto; border: 1px solid var(--line); border-radius: 12px }
+.table { --out: clamp(0px, (100vw - 64px - var(--measure)) / 2, 130px); margin: 1.6em calc(-1 * var(--out)); overflow-x: auto; border: 1px solid var(--line); border-radius: 12px }
+/* Wide tables borrow side space, but never over the table of contents. */
+.has-toc .table { --out: clamp(0px, (100vw - 64px - var(--measure)) / 2 - 272px, 130px) }
 #doc table { border-collapse: collapse; width: 100%; font-size: .84em; line-height: 1.5; font-variant-numeric: tabular-nums lining-nums }
 #doc th { font: 600 13px/1.3 var(--serif); color: var(--soft); text-align: left; padding: 13px 16px 10px; border-bottom: 1px solid var(--line-strong); white-space: nowrap; background: var(--panel) }
 #doc td { padding: 11px 16px; border-bottom: 1px solid var(--line); vertical-align: baseline }
@@ -126,7 +128,7 @@ body {
 #doc th.num, #doc td.num { text-align: right; white-space: nowrap }
 #doc td.num { font-family: var(--mono); font-size: .93em }
 #doc th[style*="center"], #doc td[style*="center"] { text-align: center }
-#doc td code { font-size: .9em }
+#doc td code { font-size: .9em; overflow-wrap: anywhere }
 
 /* ---------- Alerts: > [!NOTE] [!TIP] [!IMPORTANT] [!WARNING] [!CAUTION] ---------- */
 .markdown-alert { --c: var(--note); margin: 1.5em 0; padding: 14px 18px; border-radius: 12px; border: 1px solid color-mix(in srgb, var(--c) 30%, transparent); background: color-mix(in srgb, var(--c) 6%, transparent) }

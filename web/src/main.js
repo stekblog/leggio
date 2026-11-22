@@ -76,6 +76,8 @@ function polish(name, fmTitle, text, modified) {
 
   // Wide tables scroll inside their own box; numeric columns align right.
   doc.querySelectorAll('table').forEach(t => {
+    // Paths in cells break after / and _ instead of mid-word.
+    t.querySelectorAll('td code').forEach(c => { c.innerHTML = c.innerHTML.replace(/([/_])/g, '$1<wbr>') })
     const wrap = document.createElement('div'); wrap.className = 'table'
     t.replaceWith(wrap); wrap.appendChild(t)
     const rows = [...(t.tBodies[0]?.rows || [])], head = t.tHead?.rows[0]
