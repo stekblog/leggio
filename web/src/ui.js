@@ -1,7 +1,6 @@
 // Everything you click or press: dock, sidebar, ⌘K palette, popovers, reading tools.
-import { createElement, PanelLeft, Search, Palette, Type, Focus, AudioLines, ArrowLeft, ArrowRight, SquarePen, Check, Minus, Plus, FileText, Hash, Sparkles, CornerDownLeft } from 'lucide'
-import { state, pref, setPref, native, esc, md, refreshTheme, refreshFont, currentTheme } from './main.js'
-import { THEMES, FONTS } from './themes.js'
+import { createElement, PanelLeft, Search, Type, Focus, AudioLines, ArrowLeft, ArrowRight, SquarePen, Minus, Plus, FileText, Hash, Sparkles, CornerDownLeft } from 'lucide'
+import { state, pref, setPref, native, esc, md, refreshLook, setMode } from './main.js'
 
 const $ = s => document.querySelector(s)
 const $$ = s => [...document.querySelectorAll(s)]
@@ -24,10 +23,8 @@ export function initUI() {
     onScroll()
   }
   ui.themeChanged = () => {
-    const auto = pref('theme', 'auto') === 'auto'
-    const n = $('#ctx-name'); if (n) n.textContent = THEMES[currentTheme()].name + (auto ? ' · dal testo' : '')
-    $$('#pop-theme [data-theme]').forEach(b => b.classList.toggle('sel', b.dataset.theme === pref('theme', 'auto')))
-    const autoLbl = $('#pop-theme [data-theme="auto"] small'); if (autoLbl) autoLbl.textContent = THEMES[state.context].name
+    $$('#pop-look [data-mode]').forEach(b => b.classList.toggle('sel', b.dataset.mode === pref('mode', 'auto')))
+    $$('#pop-look [data-wide]').forEach(b => b.classList.toggle('sel', (b.dataset.wide === '1') === pref('wide', false)))
     $('#motion').classList.toggle('on', pref('motion', true))
   }
   ui.cmd = name => COMMANDS[name]?.run()
@@ -41,14 +38,14 @@ const COMMANDS = {
     if (innerWidth <= 1020) return html.classList.toggle('peek')
     setPref('sidebar', !pref('sidebar', true)); html.classList.toggle('side', pref('sidebar', true))
   } },
-  theme: { label: 'Cambia tema', run: () => togglePop('theme') },
-  font: { label: 'Cambia font e dimensione', run: () => togglePop('font') },
+  look: { label: 'Aspetto e dimensione del testo', run: () => togglePop('look') },
   focus: { label: 'Modalità concentrazione', key: '⌘⇧F', run: () => { html.classList.toggle('focus'); $('#d-focus').classList.toggle('on', html.classList.contains('focus')); onScroll() } },
   speak: { label: 'Leggi ad alta voce', key: '⌘⇧L', run: () => toggleSpeak() },
-  nextTheme: { label: 'Tema successivo', key: '⌘T', run: () => cycle('theme', ['auto', ...Object.keys(THEMES)], refreshTheme) },
-  nextFont: { label: 'Font successivo', key: '⌘⇧T', run: () => cycle('font', Object.keys(FONTS), refreshFont) },
-  wide: { label: 'Righe più larghe o più strette', run: () => { setPref('wide', !pref('wide', false)); refreshFont() } },
-  motion: { label: 'Sfondo animato sì o no', run: () => { setPref('motion', !pref('motion', true)); refreshTheme() } },
+  dark: { label: 'Aspetto scuro', run: () => setMode('dark') },
+  light: { label: 'Aspetto chiaro', run: () => setMode('light') },
+  auto: { label: 'Aspetto come il Mac', run: () => setMode('auto') },
+  wide: { label: 'Righe più larghe o più strette', run: () => { setPref('wide', !pref('wide', false)); refreshLook() } },
+  motion: { label: 'Copertina animata sì o no', run: () => { setPref('motion', !pref('motion', true)); refreshLook() } },
   edit: { label: "Apri nell'editor", key: '⌘E', run: () => native('edit') },
   reveal: { label: 'Mostra nel Finder', key: '⌘⇧R', run: () => native('reveal') },
   back: { label: 'Indietro', key: '⌘[', run: () => native('back') },
@@ -59,21 +56,13 @@ const COMMANDS = {
   foldAll: { label: 'Chiudi tutte le sezioni', run: () => $$('.sec').forEach(s => s.classList.add('folded')) },
   unfoldAll: { label: 'Apri tutte le sezioni', run: () => $$('.sec').forEach(s => s.classList.remove('folded')) },
 }
-function cycle(key, list, after) {
-  const i = list.indexOf(pref(key, list[0]))
-  setPref(key, list[(i + 1) % list.length]); after()
-  toast((key === 'theme' ? 'Tema: ' : 'Font: ') + (key === 'theme' ? (pref('theme') === 'auto' ? 'automatico' : THEMES[pref('theme')].name) : FONTS[pref('font')].name))
-}
-
 // ---------- Dock ----------
 function dock() {
   const b = (id, ic, tip, cmd) => `<button id="${id}" data-cmd="${cmd}" data-tip="${tip}" type="button">${icon(ic)}</button>`
   $('#dock').innerHTML =
     b('d-side', PanelLeft, 'Barra laterale  ⌘B', 'sidebar') +
     b('d-pal', Search, 'Cerca ovunque  ⌘K', 'palette') +
-    '<span class="sep"></span>' +
-    b('d-theme', Palette, 'Tema', 'theme') +
-    b('d-font', Type, 'Font e dimensione', 'font') +
+    b('d-look', Type, 'Aspetto e testo', 'look') +
     b('d-focus', Focus, 'Concentrazione  ⌘⇧F', 'focus') +
     b('d-speak', AudioLines, 'Leggi ad alta voce  ⌘⇧L', 'speak') +
     '<span id="d-hist"><span class="sep"></span>' + b('d-back', ArrowLeft, 'Indietro  ⌘[', 'back') + b('d-fwd', ArrowRight, 'Avanti  ⌘]', 'forward') + '</span>' +
@@ -165,8 +154,7 @@ function fillPalette(q) {
   const heads = $$('#doc h2, #doc h3').map(h => ({ group: 'Sezioni', icon: Hash, label: h.textContent.replace(/^\d{2}/, ''), go: () => h.scrollIntoView({ behavior: 'smooth', block: 'start' }) }))
   const files = (state.files || []).filter(x => !x.current).map(x => ({ group: 'File nella cartella', icon: FileText, label: x.name, go: () => native('open', { path: x.path }) }))
   const acts = Object.entries(COMMANDS).filter(([k]) => !['palette', 'find'].includes(k)).map(([k, c]) => ({ group: 'Azioni', icon: Sparkles, label: c.label, hint: c.key, go: () => setTimeout(() => c.run(), 30) }))
-  const themes = Object.entries(THEMES).map(([k, t]) => ({ group: 'Temi', icon: Palette, label: 'Tema ' + t.name, go: () => { setPref('theme', k); refreshTheme() } }))
-  palItems = [...heads, ...files, ...acts, ...(f ? themes : [])].filter(x => match(x.label))
+  palItems = [...heads, ...files, ...acts].filter(x => match(x.label))
   paintPal()
   clearTimeout(searchT)
   if (f.length >= 3) searchT = setTimeout(async () => {
@@ -190,47 +178,36 @@ function paintPal() {
   })
 }
 
-// ---------- Theme and font popovers ----------
+// ---------- Look popover: light/dark, size, line width, moving cover ----------
 function popovers() {
-  const sw = (k, t, label, sub) => {
-    const [a, b, c] = t.fluid.map(v => `rgb(${v.map(x => Math.round(x * 255)).join(',')})`)
-    return `<button data-theme="${k}" type="button"><i style="background:radial-gradient(120% 90% at 80% 10%, ${c}, transparent 60%), linear-gradient(160deg, ${b}, ${a})"><span style="color:${t.text}">Aa</span>${icon(Check, 13)}</i><b>${label}</b>${sub ? `<small>${sub}</small>` : ''}</button>`
-  }
-  $('#pop-theme').innerHTML = `<div class="pop-h">Tema</div><div class="swatches">${sw('auto', { fluid: THEMES.appunti.fluid.map((c, i) => [THEMES.elettronica.fluid, THEMES.musica.fluid, THEMES.soldi.fluid][i][2]), text: '#fff' }, 'Automatico', '…')}${Object.entries(THEMES).map(([k, t]) => sw(k, t, t.name)).join('')}</div>
-    <button id="motion" class="toggle" data-cmd="motion" type="button"><span>Sfondo animato</span><i></i></button>`
-  $('#pop-font').innerHTML = `<div class="pop-h">Font</div>${Object.entries(FONTS).map(([k, f]) =>
-    `<button class="font-row" data-font="${k}" type="button"><span class="aa" style="font-family:${f.head};font-weight:${f.hw}">Aa</span><span><b style="font-family:${f.head};font-weight:${f.hw}">${f.name}</b><small style="font-family:${f.body}">Il numero che conta è la costante di tempo.</small></span>${icon(Check, 14)}</button>`).join('')}
-    <div class="pop-h">Dimensione</div><div class="seg"><button data-size="-1" type="button">${icon(Minus, 14)}</button><span id="size-lbl">100%</span><button data-size="1" type="button">${icon(Plus, 14)}</button></div>
-    <div class="pop-h">Larghezza delle righe</div><div class="seg two"><button data-wide="0" type="button">Comoda</button><button data-wide="1" type="button">Larga</button></div>`
-  $('#pop-theme').addEventListener('click', e => {
-    const b = e.target.closest('[data-theme]'); if (!b) return
-    setPref('theme', b.dataset.theme); refreshTheme()
-  })
-  $('#pop-font').addEventListener('click', async e => {
-    const f = e.target.closest('[data-font]'), s = e.target.closest('[data-size]'), w = e.target.closest('[data-wide]')
-    if (f) { setPref('font', f.dataset.font); refreshFont() }
+  $('#pop-look').innerHTML = `
+    <div class="pop-h">Aspetto</div>
+    <div class="seg three"><button data-mode="auto" type="button">Come il Mac</button><button data-mode="dark" type="button">Scuro</button><button data-mode="light" type="button">Chiaro</button></div>
+    <div class="pop-h">Dimensione del testo</div>
+    <div class="seg"><button data-size="-1" type="button">${icon(Minus, 14)}</button><span id="size-lbl">100%</span><button data-size="1" type="button">${icon(Plus, 14)}</button></div>
+    <div class="pop-h">Righe</div>
+    <div class="seg two"><button data-wide="0" type="button">Comode</button><button data-wide="1" type="button">Larghe</button></div>
+    <button id="motion" class="toggle" data-cmd="motion" type="button"><span>Copertina animata</span><i></i></button>`
+  $('#pop-look').addEventListener('click', async e => {
+    const m = e.target.closest('[data-mode]'), s = e.target.closest('[data-size]'), w = e.target.closest('[data-wide]')
+    if (m) setMode(m.dataset.mode)
     if (s) { const z = await native('zoom', { step: +s.dataset.size }); if (z) $('#size-lbl').textContent = Math.round(z * 100) + '%' }
-    if (w) { setPref('wide', w.dataset.wide === '1'); refreshFont() }
-    paintFontPop()
+    if (w) { setPref('wide', w.dataset.wide === '1'); refreshLook() }
+    ui.themeChanged()
   })
 }
-async function paintFontPop() {
-  $$('#pop-font [data-font]').forEach(b => b.classList.toggle('sel', b.dataset.font === pref('font', 'editoriale')))
-  $$('#pop-font [data-wide]').forEach(b => b.classList.toggle('sel', (b.dataset.wide === '1') === pref('wide', false)))
-  const z = await native('zoom', { step: 0 }); if (z) $('#size-lbl').textContent = Math.round(z * 100) + '%'
-}
-function togglePop(name) {
+async function togglePop(name) {
   const p = $('#pop-' + name), open = !p.classList.contains('on')
   closePops()
   if (!open) return
-  const anchor = name === 'theme' ? $('#d-theme') : $('#d-font')
-  p.classList.add('on'); $('#dock').classList.remove('away')
+  const anchor = $('#d-' + name)
+  p.classList.add('on'); $('#dock').classList.remove('away'); anchor.classList.add('on')
   const r = anchor.getBoundingClientRect()
   p.style.left = Math.max(12, Math.min(innerWidth - p.offsetWidth - 12, r.left + r.width / 2 - p.offsetWidth / 2)) + 'px'
-  anchor.classList.add('on')
-  if (name === 'font') paintFontPop(); else ui.themeChanged()
+  ui.themeChanged()
+  const z = await native('zoom', { step: 0 }); if (z) $('#size-lbl').textContent = Math.round(z * 100) + '%'
 }
-function closePops() { $$('.pop.on').forEach(p => p.classList.remove('on')); $$('#d-theme, #d-font').forEach(b => b.classList.remove('on')) }
+function closePops() { $$('.pop.on').forEach(p => p.classList.remove('on')); $$('#dock button.on:not(#d-focus):not(#d-speak)').forEach(b => b.classList.remove('on')) }
 
 // ---------- Read aloud ----------
 let speaking = false

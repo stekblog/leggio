@@ -13,9 +13,17 @@ var prefs: [String: Any] {
 
 func isMarkdown(_ u: URL) -> Bool { markdownExtensions.contains(u.pathExtension.lowercased()) }
 
-func color(hex: String) -> NSColor {
-    let v = Int(hex.dropFirst(), radix: 16) ?? 0
-    return NSColor(srgbRed: CGFloat(v >> 16 & 255) / 255, green: CGFloat(v >> 8 & 255) / 255, blue: CGFloat(v & 255) / 255, alpha: 1)
+/// Same background as the page (black like Linear, white like Apple), so nothing flashes while it loads.
+let pageBackground = NSColor(name: nil) { $0.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+    ? NSColor(srgbRed: 8 / 255, green: 9 / 255, blue: 10 / 255, alpha: 1) : .white }
+
+/// "auto" follows the Mac; "dark"/"light" force it for every window.
+func applyMode(_ w: NSWindow?) {
+    switch prefs["mode"] as? String {
+    case "dark": w?.appearance = NSAppearance(named: .darkAqua)
+    case "light": w?.appearance = NSAppearance(named: .aqua)
+    default: w?.appearance = nil
+    }
 }
 
 /// Receives calls from the page. Holds the reader weakly: WebKit keeps message handlers alive.
@@ -49,12 +57,13 @@ final class Reader: NSWindowController, NSWindowDelegate, WKNavigationDelegate {
                            backing: .buffered, defer: false)
         win.titlebarAppearsTransparent = true
         win.titleVisibility = .hidden // the page shows the title itself
-        win.backgroundColor = color(hex: "#0b0a16")
+        win.backgroundColor = pageBackground
         win.minSize = NSSize(width: 480, height: 400)
         win.isReleasedWhenClosed = false
         super.init(window: win)
         bridge.reader = self
         win.delegate = self
+        applyMode(win)
 
         web.setValue(false, forKey: "drawsBackground")
         web.navigationDelegate = self
@@ -162,9 +171,9 @@ final class Reader: NSWindowController, NSWindowDelegate, WKNavigationDelegate {
             var s = defaults.dictionary(forKey: "scroll") ?? [:]
             s[url.path] = b["y"]
             defaults.set(s, forKey: "scroll"); reply(nil, nil)
-        case "theme":
-            if let bg = b["bg"] as? String { window?.backgroundColor = color(hex: bg) }
-            window?.appearance = NSAppearance(named: (b["light"] as? Bool ?? false) ? .aqua : .darkAqua)
+        case "mode":
+            var p = prefs; p["mode"] = b["mode"]; prefs = p
+            Reader.open.forEach { applyMode($0.window) }
             reply(nil, nil)
         case "folder":
             reply(folderFiles(), nil)

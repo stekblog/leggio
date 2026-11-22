@@ -6,22 +6,9 @@ import anchor from 'markdown-it-anchor'
 import katexPlugin from '@vscode/markdown-it-katex'
 import hljs from 'highlight.js/lib/common'
 import matlab from 'highlight.js/lib/languages/matlab'
-import '@fontsource-variable/literata/opsz.css'
-import '@fontsource-variable/literata/opsz-italic.css'
-import '@fontsource-variable/fraunces/opsz.css'
-import '@fontsource-variable/fraunces/opsz-italic.css'
-import '@fontsource-variable/jetbrains-mono/index.css'
-import '@fontsource-variable/geist/index.css'
-import '@fontsource-variable/geist-mono/index.css'
-import '@fontsource/instrument-serif/400.css'
-import '@fontsource/instrument-serif/400-italic.css'
-import '@fontsource-variable/instrument-sans/index.css'
-import '@fontsource-variable/ibm-plex-sans/index.css'
-import '@fontsource/ibm-plex-mono/400.css'
-import '@fontsource/ibm-plex-mono/500.css'
 import 'katex/dist/katex.min.css'
 import './style.css'
-import { THEMES, FONTS, detectContext, applyTheme, applyFont, startFluid, fluid } from './themes.js'
+import { detectContext, applyLook, startFluid, fluid, isDark, onSchemeChange, CONTEXT_NAMES } from './themes.js'
 import { initUI, ui } from './ui.js'
 
 hljs.registerLanguage('matlab', matlab)
@@ -78,22 +65,20 @@ export function setPref(k, v) { state.prefs[k] = v; native('setPref', { key: k, 
 const $ = s => document.querySelector(s)
 const doc = $('#doc')
 
-export function currentTheme() { return pref('theme', 'auto') === 'auto' ? state.context : pref('theme') }
-export function refreshTheme() {
-  const key = currentTheme()
-  applyTheme(key)
+export function refreshLook() {
+  applyLook(state.context)
   fluid.on = pref('motion', true)
-  document.documentElement.classList.toggle('still', !pref('motion', true))
-  native('theme', { bg: THEMES[key].bg, light: !!THEMES[key].light })
+  document.documentElement.style.setProperty('--measure', pref('wide', false) ? '820px' : '680px')
   ui.themeChanged()
-  clearTimeout(refreshTheme.t)
-  refreshTheme.t = setTimeout(renderMermaid, 700) // after the colour fade
+  clearTimeout(refreshLook.t)
+  refreshLook.t = setTimeout(renderMermaid, 200)
 }
-export function refreshFont() {
-  applyFont(pref('font', 'editoriale'))
-  document.documentElement.style.setProperty('--measure', pref('wide', false) ? '860px' : '690px')
-  document.fonts.ready.then(renderMermaid)
+// The Mac's light/dark choice (or the one forced from the menu) drives the page.
+export function setMode(m) {
+  setPref('mode', m)
+  native('mode', { mode: m }).then(() => setTimeout(refreshLook, 60))
 }
+onSchemeChange(refreshLook)
 
 // Called by the app on open, on every save, and when following a link.
 window.leggio = {
@@ -113,8 +98,8 @@ window.leggio = {
     doc.innerHTML = md.render(text)
     hero(fmTitle, a.modified)
     polish()
-    refreshFont()
-    refreshTheme()
+    pickCover()
+    refreshLook()
     ui.rendered({ fresh, canBack: a.canBack, canForward: a.canForward })
 
     const html = document.documentElement
@@ -137,24 +122,44 @@ window.leggio = {
 }
 
 function hero(fmTitle, modified) {
-  const h1 = doc.firstElementChild?.tagName === 'H1' ? doc.firstElementChild : null
-  const title = h1 ? h1.innerHTML : esc(fmTitle || state.name.replace(/\.(md|markdown|mdown|mkd|mkdn)$/i, ''))
+  const first = doc.firstElementChild
+  const h1 = first?.tagName === 'H1' ? first : null
+  $('#title').innerHTML = h1 ? h1.innerHTML : esc(fmTitle || state.name.replace(/\.(md|markdown|mdown|mkd|mkdn)$/i, ''))
   h1?.remove()
-  // The part after a colon goes italic, like a magazine deck.
-  $('#title').innerHTML = title.replace(/^([^<:]{4,}):\s+([^<]+)$/, '$1: <em>$2</em>')
+  // A short plain opening paragraph becomes the subtitle, as on Raycast or Apple Newsroom.
+  const p = doc.firstElementChild
+  const lead = p?.tagName === 'P' && p.textContent.length < 420 && !p.querySelector('img, code, kbd, sup, .katex') ? p : null
+  $('#lead').innerHTML = lead ? lead.innerHTML : ''
+  lead?.remove()
+
   const dirs = decodeURIComponent(state.path.replace(/^file:\/\//, '')).split('/').slice(-3, -1)
-  $('#crumb').innerHTML = dirs.map(d => `<span>${esc(d)}</span><i>/</i>`).join('') + `<b>${esc(state.name)}</b>`
-  const sections = doc.querySelectorAll('h2').length
-  $('#meta').innerHTML =
-    '<button class="chip ctx" data-cmd="theme" type="button"><span class="dot"></span><span id="ctx-name"></span></button>' +
-    (sections ? `<span class="chip">${sections} sezion${sections === 1 ? 'e' : 'i'}</span>` : '') +
-    `<span class="chip">${Math.max(1, Math.round(state.words / 220))} min di lettura</span>` +
-    (modified ? `<span class="chip">${esc(modified)}</span>` : '')
+  $('#crumb').innerHTML = dirs.map(d => `<span>${esc(d)}</span><i>›</i>`).join('') + `<b>${esc(state.name)}</b>`
+  $('#meta').innerHTML = [
+    `<span class="ctx"><i></i>${CONTEXT_NAMES[state.context]}</span>`,
+    `${Math.max(1, Math.round(state.words / 220))} min di lettura`,
+    modified ? esc(modified) : '',
+  ].filter(Boolean).map(x => `<span>${x}</span>`).join('')
+}
+
+// The document's first picture becomes the cover when it has a photo-like shape; otherwise the moving smoke stays.
+function pickCover() {
+  const cover = $('#cover-img'), html = document.documentElement
+  const fig = doc.querySelector('figure')
+  const img = fig?.querySelector('img')
+  if (!img || img.src === cover.src) { if (!img) { html.classList.remove('has-photo'); cover.hidden = true } else fig.remove(); return }
+  html.classList.remove('has-photo'); cover.hidden = true
+  const probe = new Image()
+  probe.onload = () => {
+    const r = probe.naturalWidth / probe.naturalHeight
+    if (r < 1.2 || r > 3.2 || probe.naturalWidth < 700) return
+    cover.src = probe.src; cover.alt = img.alt; cover.hidden = false
+    html.classList.add('has-photo'); fig.remove()
+  }
+  probe.src = img.src
 }
 
 function polish() {
-  // Each h2 opens a numbered section that can be folded.
-  let n = 0
+  // Each h2 opens a section that can be folded.
   ;[...doc.querySelectorAll(':scope > h2')].forEach(h => {
     const sec = document.createElement('section'); sec.className = 'sec'
     h.before(sec)
@@ -163,7 +168,7 @@ function polish() {
     sec.appendChild(h)
     while (el && !(el.nodeType === 1 && el.tagName === 'H2')) { const nx = el.nextSibling; body.appendChild(el); el = nx }
     sec.appendChild(body)
-    h.insertAdjacentHTML('afterbegin', `<button class="fold" title="Chiudi o apri la sezione" type="button"></button><span class="secnum">${String(++n).padStart(2, '0')}</span>`)
+    h.insertAdjacentHTML('afterbegin', `<button class="fold" title="Chiudi o apri la sezione" type="button"></button>`)
   })
 
   doc.querySelectorAll('table').forEach(t => {
@@ -214,13 +219,13 @@ export async function renderMermaid() {
     const s = document.createElement('script'); s.src = MERMAID_URL; s.onload = ok; s.onerror = ko; document.head.appendChild(s)
   })
   try { await mermaidReady } catch { return }
-  const t = THEMES[currentTheme()], f = FONTS[pref('font', 'editoriale')]
+  const cs = getComputedStyle(document.documentElement), v = k => cs.getPropertyValue(k).trim()
   window.mermaid.initialize({
     startOnLoad: false, theme: 'base', securityLevel: 'strict',
     themeVariables: {
-      darkMode: !t.light, background: t.bg, primaryColor: t.surface, primaryTextColor: t.text,
-      primaryBorderColor: t.accent2, lineColor: t.accent, secondaryColor: t.surface, tertiaryColor: t.surface,
-      edgeLabelBackground: t.bg, fontFamily: f.body.replace(/'/g, ''), fontSize: '15px',
+      darkMode: isDark(), background: v('--bg'), primaryColor: v('--surface'), primaryTextColor: v('--text'),
+      primaryBorderColor: v('--line-strong'), lineColor: v('--muted'), secondaryColor: v('--surface'), tertiaryColor: v('--surface'),
+      edgeLabelBackground: v('--surface'), fontFamily: '-apple-system, SF Pro Text, system-ui, sans-serif', fontSize: '15px',
     },
     flowchart: { curve: 'basis', padding: 14 },
   })
