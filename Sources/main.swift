@@ -3,36 +3,62 @@ import UniformTypeIdentifiers
 import WebKit
 
 let markdownExtensions: Set<String> = ["md", "markdown", "mdown", "mkd", "mkdn"]
-let paper = NSColor(name: nil) { $0.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-    ? NSColor(srgbRed: 0x16 / 255, green: 0x16 / 255, blue: 0x15 / 255, alpha: 1)
-    : NSColor(srgbRed: 0xfb / 255, green: 0xfa / 255, blue: 0xf8 / 255, alpha: 1) }
+let defaults = UserDefaults.standard
 
-/// One window per Markdown file. The page lives in a WKWebView; the file is re-read when it changes on disk.
+/// Preferences shared by every window (theme, font, sidebar…), stored as one dictionary.
+var prefs: [String: Any] {
+    get { defaults.dictionary(forKey: "prefs") ?? [:] }
+    set { defaults.set(newValue, forKey: "prefs") }
+}
+
+func isMarkdown(_ u: URL) -> Bool { markdownExtensions.contains(u.pathExtension.lowercased()) }
+
+func color(hex: String) -> NSColor {
+    let v = Int(hex.dropFirst(), radix: 16) ?? 0
+    return NSColor(srgbRed: CGFloat(v >> 16 & 255) / 255, green: CGFloat(v >> 8 & 255) / 255, blue: CGFloat(v & 255) / 255, alpha: 1)
+}
+
+/// Receives calls from the page. Holds the reader weakly: WebKit keeps message handlers alive.
+final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
+    weak var reader: Reader?
+    func userContentController(_ c: WKUserContentController, didReceive m: WKScriptMessage, replyHandler: @escaping (Any?, String?) -> Void) {
+        guard let body = m.body as? [String: Any], let cmd = body["cmd"] as? String, let r = reader else { return replyHandler(nil, nil) }
+        r.handle(cmd, body, replyHandler)
+    }
+}
+
+/// One window, one Markdown file at a time; links to other .md files open in the same window with back/forward.
 final class Reader: NSWindowController, NSWindowDelegate, WKNavigationDelegate {
     static var open: [Reader] = []
-    let url: URL
+    private(set) var url: URL
     let web: WKWebView
+    private let bridge = Bridge()
+    private var back: [URL] = [], forward: [URL] = []
     private var modified: Date?
     private var poll: Timer?
+    private var pageReady = false
+    private var pending: (fresh: Bool, anchor: String?, find: String?) = (true, nil, nil)
 
     init(url: URL) {
         self.url = url
-        web = WKWebView(frame: .zero, configuration: WKWebViewConfiguration())
-        let win = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 980, height: 1040),
+        let config = WKWebViewConfiguration()
+        config.userContentController.addScriptMessageHandler(bridge, contentWorld: .page, name: "leggio")
+        web = WKWebView(frame: .zero, configuration: config)
+        let win = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1180, height: 1000),
                            styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
                            backing: .buffered, defer: false)
         win.titlebarAppearsTransparent = true
-        win.title = url.lastPathComponent
-        win.representedURL = url
-        win.backgroundColor = paper
-        win.minSize = NSSize(width: 420, height: 360)
+        win.titleVisibility = .hidden // the page shows the title itself
+        win.backgroundColor = color(hex: "#0b0a16")
+        win.minSize = NSSize(width: 480, height: 400)
         win.isReleasedWhenClosed = false
         super.init(window: win)
+        bridge.reader = self
         win.delegate = self
 
-        web.setValue(false, forKey: "drawsBackground") // no white flash in dark mode
+        web.setValue(false, forKey: "drawsBackground")
         web.navigationDelegate = self
-        web.pageZoom = UserDefaults.standard.object(forKey: "zoom") as? CGFloat ?? 1
+        web.pageZoom = defaults.object(forKey: "zoom") as? CGFloat ?? 1
         win.contentView = web
 
         if let last = Reader.open.last?.window {
@@ -41,76 +67,206 @@ final class Reader: NSWindowController, NSWindowDelegate, WKNavigationDelegate {
         } else if !win.setFrameUsingName("Leggio") {
             win.center()
         }
+        updateWindow()
 
         let page = Bundle.main.url(forResource: "index", withExtension: "html", subdirectory: "web")!
         // Read access to the whole disk: images and links next to the .md must load.
         web.loadFileURL(page, allowingReadAccessTo: URL(fileURLWithPath: "/"))
-        NSDocumentController.shared.noteNewRecentDocumentURL(url)
     }
     required init?(coder: NSCoder) { fatalError() }
 
+    private func updateWindow() {
+        window?.title = url.lastPathComponent
+        window?.representedURL = url
+        NSDocumentController.shared.noteNewRecentDocumentURL(url)
+    }
+
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        pageReady = true
         render()
         poll = Timer.scheduledTimer(withTimeInterval: 0.7, repeats: true) { [weak self] _ in self?.reloadIfChanged() }
     }
 
-    private func modDate() -> Date? {
-        try? FileManager.default.attributesOfItem(atPath: url.path)[.modificationDate] as? Date
+    private func modDate(_ u: URL) -> Date? {
+        try? FileManager.default.attributesOfItem(atPath: u.path)[.modificationDate] as? Date
     }
 
     private func reloadIfChanged() {
         // Editors save atomically, so the file can be missing for a moment: just wait for the next tick.
-        guard let m = modDate(), m != modified else { return }
+        guard let m = modDate(url), m != modified else { return }
         render()
     }
 
     private func render() {
-        modified = modDate()
+        guard pageReady else { return }
+        modified = modDate(url)
         guard let data = try? Data(contentsOf: url) else { return }
         let text = String(data: data, encoding: .utf8) ?? String(decoding: data, as: UTF8.self)
         let f = DateFormatter()
         f.locale = Locale(identifier: "it_IT")
         f.dateFormat = "d MMM yyyy, HH:mm"
-        let args: [String: Any] = [
-            "text": text,
-            "base": url.deletingLastPathComponent().absoluteString,
-            "name": url.lastPathComponent,
+        let saved = (defaults.dictionary(forKey: "scroll") ?? [:])[url.path] as? Double ?? 0
+        var args: [String: Any] = [
+            "text": text, "base": url.deletingLastPathComponent().absoluteString,
+            "path": url.absoluteString, "name": url.lastPathComponent,
             "modified": modified.map { "modificato " + f.string(from: $0) } ?? "",
+            "fresh": pending.fresh, "prefs": prefs, "savedY": saved,
+            "canBack": !back.isEmpty, "canForward": !forward.isEmpty,
         ]
+        if let a = pending.anchor { args["anchor"] = a }
+        if let q = pending.find { args["find"] = q }
+        pending = (false, nil, nil)
         web.callAsyncJavaScript("leggio.render(a)", arguments: ["a": args], in: nil, in: .page) { _ in }
     }
 
+    /// Shows another file in this window.
+    func go(_ target: URL, anchor: String? = nil, find: String? = nil, history: Bool = true) {
+        let file = URL(fileURLWithPath: target.path)
+        if file.standardizedFileURL == url.standardizedFileURL {
+            if let q = find { js("leggioFind(\(jsString(q)))") }
+            else if let a = anchor { js("document.getElementById(\(jsString(a)))?.scrollIntoView({behavior:'smooth'})") }
+            return
+        }
+        if history { back.append(url); forward.removeAll() }
+        url = file
+        pending = (true, anchor, find)
+        updateWindow()
+        render()
+    }
+
+    private func jsString(_ s: String) -> String {
+        let d = try! JSONSerialization.data(withJSONObject: [s])
+        return String(String(data: d, encoding: .utf8)!.dropFirst().dropLast())
+    }
+    private func js(_ code: String) { web.callAsyncJavaScript(code, arguments: [:], in: nil, in: .page) { _ in } }
+
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
                  decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
-        guard action.navigationType == .linkActivated, let target = action.request.url else {
-            return decisionHandler(.allow)
-        }
+        guard action.navigationType == .linkActivated, let target = action.request.url else { return decisionHandler(.allow) }
         decisionHandler(.cancel)
-        if target.isFileURL, markdownExtensions.contains(target.pathExtension.lowercased()) {
-            AppDelegate.show(target)
+        if target.isFileURL, isMarkdown(target) {
+            if action.modifierFlags.contains(.command) { AppDelegate.show(target) }
+            else { go(target, anchor: target.fragment) }
         } else {
             NSWorkspace.shared.open(target)
         }
     }
 
+    // MARK: calls from the page
+    func handle(_ cmd: String, _ b: [String: Any], _ reply: @escaping (Any?, String?) -> Void) {
+        switch cmd {
+        case "setPref":
+            if let k = b["key"] as? String { var p = prefs; p[k] = b["value"]; prefs = p }
+            reply(nil, nil)
+        case "scroll":
+            var s = defaults.dictionary(forKey: "scroll") ?? [:]
+            s[url.path] = b["y"]
+            defaults.set(s, forKey: "scroll"); reply(nil, nil)
+        case "theme":
+            if let bg = b["bg"] as? String { window?.backgroundColor = color(hex: bg) }
+            window?.appearance = NSAppearance(named: (b["light"] as? Bool ?? false) ? .aqua : .darkAqua)
+            reply(nil, nil)
+        case "folder":
+            reply(folderFiles(), nil)
+        case "read":
+            if let p = b["path"] as? String, let u = URL(string: p), u.isFileURL,
+               let d = try? Data(contentsOf: u) { reply(String(decoding: d.prefix(200_000), as: UTF8.self), nil) }
+            else { reply(nil, nil) }
+        case "search":
+            let q = b["q"] as? String ?? ""
+            let dir = url.deletingLastPathComponent()
+            DispatchQueue.global(qos: .userInitiated).async {
+                let res = Reader.search(q, in: dir)
+                DispatchQueue.main.async { reply(res, nil) }
+            }
+        case "open":
+            if let p = b["path"] as? String, let u = URL(string: p) { go(u, find: b["find"] as? String) }
+            reply(nil, nil)
+        case "back": goBack(nil); reply(nil, nil)
+        case "forward": goForward(nil); reply(nil, nil)
+        case "edit": openInEditor(nil); reply(nil, nil)
+        case "reveal": revealInFinder(nil); reply(nil, nil)
+        case "print": printPage(nil); reply(nil, nil)
+        case "copy":
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(b["text"] as? String ?? "", forType: .string)
+            reply(nil, nil)
+        case "zoom":
+            let step = b["step"] as? Double ?? 0
+            if step != 0 { setZoom(web.pageZoom + step * 0.1) }
+            reply(Double(web.pageZoom), nil)
+        default: reply(nil, nil)
+        }
+    }
+
+    private func folderFiles() -> [[String: Any]] {
+        let dir = url.deletingLastPathComponent()
+        let items = (try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: [.contentModificationDateKey], options: [.skipsHiddenFiles])) ?? []
+        return items.filter(isMarkdown).sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }.map {
+            let m = (try? $0.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? Date()
+            return ["name": $0.lastPathComponent, "path": $0.absoluteString, "modified": m.timeIntervalSince1970 * 1000,
+                    "current": $0.standardizedFileURL == url.standardizedFileURL]
+        }
+    }
+
+    /// Lines containing `q` in the Markdown files of a folder and its subfolders (bounded, so a huge folder stays fast).
+    static func search(_ q: String, in dir: URL) -> [[String: Any]] {
+        guard q.count >= 3 else { return [] }
+        var out: [[String: Any]] = [], seen = 0
+        let skip: Set<String> = ["node_modules", ".git", "build", "dist", "Library"]
+        let en = FileManager.default.enumerator(at: dir, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles, .skipsPackageDescendants])
+        while let u = en?.nextObject() as? URL {
+            if skip.contains(u.lastPathComponent) || en!.level > 3 { en?.skipDescendants(); continue }
+            guard isMarkdown(u) else { continue }
+            seen += 1
+            if seen > 400 || out.count >= 50 { break }
+            guard let text = try? String(contentsOf: u, encoding: .utf8) else { continue }
+            var perFile = 0
+            for (i, line) in text.components(separatedBy: .newlines).enumerated()
+            where line.range(of: q, options: [.caseInsensitive, .diacriticInsensitive]) != nil {
+                let clean = line.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: #"^[#>*\-\d.\s|]+"#, with: "", options: .regularExpression)
+                out.append(["name": u.lastPathComponent, "path": u.absoluteString, "line": i + 1, "text": String(clean.prefix(140))])
+                perFile += 1
+                if perFile == 3 { break }
+            }
+        }
+        return out
+    }
+
     func windowWillClose(_ notification: Notification) {
         poll?.invalidate()
         window?.saveFrame(usingName: "Leggio")
+        web.configuration.userContentController.removeScriptMessageHandler(forName: "leggio", contentWorld: .page)
         Reader.open.removeAll { $0 === self }
     }
 
-    private func js(_ code: String) { web.callAsyncJavaScript(code, arguments: [:], in: nil, in: .page) { _ in } }
-    @objc func findInPage(_ s: Any?) { js("leggio.find()") }
+    // MARK: menu actions (they reach the key window through the responder chain)
+    @objc func pageCommand(_ s: NSMenuItem) { if let c = s.representedObject as? String { js("leggio.cmd(\(jsString(c)))") } }
+    @objc func findInPage(_ s: Any?) { js("leggio.cmd('find')") }
     @objc func findNextInPage(_ s: Any?) { js("leggio.findNext(false)") }
     @objc func findPreviousInPage(_ s: Any?) { js("leggio.findNext(true)") }
     @objc func textBigger(_ s: Any?) { setZoom(web.pageZoom + 0.1) }
     @objc func textSmaller(_ s: Any?) { setZoom(web.pageZoom - 0.1) }
     @objc func textActualSize(_ s: Any?) { setZoom(1) }
     private func setZoom(_ z: CGFloat) {
-        web.pageZoom = min(2.5, max(0.6, z))
-        UserDefaults.standard.set(web.pageZoom, forKey: "zoom")
+        let v = (min(2.5, max(0.6, z)) * 10).rounded() / 10
+        Reader.open.forEach { $0.web.pageZoom = v }
+        defaults.set(v, forKey: "zoom")
+    }
+    @objc func goBack(_ s: Any?) {
+        guard let prev = back.popLast() else { return }
+        forward.append(url); go(prev, history: false)
+    }
+    @objc func goForward(_ s: Any?) {
+        guard let next = forward.popLast() else { return }
+        back.append(url); go(next, history: false)
     }
     @objc func revealInFinder(_ s: Any?) { NSWorkspace.shared.activateFileViewerSelecting([url]) }
+    @objc func openInEditor(_ s: Any?) {
+        let editors = ["com.microsoft.VSCode", "com.todesktop.230313mzl4w4u92", "dev.zed.Zed", "com.apple.TextEdit"]
+        let app = editors.lazy.compactMap { NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) }.first
+        if let app { NSWorkspace.shared.open([url], withApplicationAt: app, configuration: NSWorkspace.OpenConfiguration()) }
+    }
     @objc func printPage(_ s: Any?) {
         guard let win = window else { return }
         let op = web.printOperation(with: NSPrintInfo.shared)
@@ -151,15 +307,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func makeMenu() -> NSMenu {
         let main = NSMenu()
-        func sub(_ title: String, _ items: [NSMenuItem]) {
+        func sub(_ title: String, _ items: [NSMenuItem]) -> NSMenu {
             let m = NSMenu(title: title)
             items.forEach(m.addItem)
             let host = NSMenuItem(); host.submenu = m; main.addItem(host)
+            return m
         }
         func item(_ t: String, _ a: Selector?, _ k: String = "", _ mods: NSEvent.ModifierFlags = .command) -> NSMenuItem {
             let i = NSMenuItem(title: t, action: a, keyEquivalent: k); i.keyEquivalentModifierMask = mods; return i
         }
-        sub("Leggio", [
+        func page(_ t: String, _ c: String, _ k: String = "", _ mods: NSEvent.ModifierFlags = .command) -> NSMenuItem {
+            let i = item(t, #selector(Reader.pageCommand(_:)), k, mods); i.representedObject = c; return i
+        }
+        _ = sub("Leggio", [
             item("Informazioni su Leggio", #selector(NSApplication.orderFrontStandardAboutPanel(_:))),
             .separator(),
             item("Nascondi Leggio", #selector(NSApplication.hide(_:)), "h"),
@@ -167,33 +327,53 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             .separator(),
             item("Esci da Leggio", #selector(NSApplication.terminate(_:)), "q"),
         ])
-        sub("File", [
+        _ = sub("File", [
             item("Apri…", #selector(openDocument(_:)), "o"),
+            item("Apri nell'editor", #selector(Reader.openInEditor(_:)), "e"),
             item("Mostra nel Finder", #selector(Reader.revealInFinder(_:)), "r", [.command, .shift]),
             .separator(),
             item("Chiudi", #selector(NSWindow.performClose(_:)), "w"),
             .separator(),
             item("Stampa / PDF…", #selector(Reader.printPage(_:)), "p"),
         ])
-        sub("Modifica", [
+        _ = sub("Modifica", [
             item("Copia", #selector(NSText.copy(_:)), "c"),
             item("Seleziona tutto", #selector(NSText.selectAll(_:)), "a"),
             .separator(),
-            item("Cerca…", #selector(Reader.findInPage(_:)), "f"),
+            item("Cerca nella pagina…", #selector(Reader.findInPage(_:)), "f"),
             item("Trova successivo", #selector(Reader.findNextInPage(_:)), "g"),
             item("Trova precedente", #selector(Reader.findPreviousInPage(_:)), "g", [.command, .shift]),
+            .separator(),
+            page("Cerca ovunque…", "palette", "k"),
         ])
-        sub("Vista", [
+        _ = sub("Vista", [
+            page("Barra laterale", "sidebar", "b"),
+            page("Concentrazione", "focus", "f", [.command, .shift]),
+            page("Leggi ad alta voce", "speak", "l", [.command, .shift]),
+            .separator(),
+            page("Scegli tema…", "theme"),
+            page("Tema successivo", "nextTheme", "t"),
+            page("Scegli font…", "font"),
+            page("Font successivo", "nextFont", "t", [.command, .shift]),
+            page("Righe larghe o comode", "wide"),
+            page("Sfondo animato", "motion"),
+            .separator(),
             item("Ingrandisci testo", #selector(Reader.textBigger(_:)), "+"),
             item("Riduci testo", #selector(Reader.textSmaller(_:)), "-"),
             item("Dimensione reale", #selector(Reader.textActualSize(_:)), "0"),
             .separator(),
+            page("Chiudi tutte le sezioni", "foldAll"),
+            page("Apri tutte le sezioni", "unfoldAll"),
+            .separator(),
             item("Schermo intero", #selector(NSWindow.toggleFullScreen(_:)), "f", [.command, .control]),
         ])
-        let windowMenu = NSMenu(title: "Finestra")
-        windowMenu.addItem(item("Riduci nel Dock", #selector(NSWindow.performMiniaturize(_:)), "m"))
-        let host = NSMenuItem(); host.submenu = windowMenu; main.addItem(host)
-        NSApp.windowsMenu = windowMenu
+        _ = sub("Vai", [
+            item("Indietro", #selector(Reader.goBack(_:)), "["),
+            item("Avanti", #selector(Reader.goForward(_:)), "]"),
+            page("Torna all'inizio", "top", String(Character(UnicodeScalar(NSUpArrowFunctionKey)!))),
+        ])
+        let w = sub("Finestra", [item("Riduci nel Dock", #selector(NSWindow.performMiniaturize(_:)), "m")])
+        NSApp.windowsMenu = w
         return main
     }
 }

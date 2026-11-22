@@ -6,92 +6,183 @@ import anchor from 'markdown-it-anchor'
 import katexPlugin from '@vscode/markdown-it-katex'
 import hljs from 'highlight.js/lib/common'
 import matlab from 'highlight.js/lib/languages/matlab'
-hljs.registerLanguage('matlab', matlab)
-hljs.registerAliases(['octave'], { languageName: 'matlab' })
 import '@fontsource-variable/literata/opsz.css'
 import '@fontsource-variable/literata/opsz-italic.css'
 import '@fontsource-variable/fraunces/opsz.css'
 import '@fontsource-variable/fraunces/opsz-italic.css'
 import '@fontsource-variable/jetbrains-mono/index.css'
+import '@fontsource-variable/geist/index.css'
+import '@fontsource-variable/geist-mono/index.css'
+import '@fontsource/instrument-serif/400.css'
+import '@fontsource/instrument-serif/400-italic.css'
+import '@fontsource-variable/instrument-sans/index.css'
+import '@fontsource-variable/ibm-plex-sans/index.css'
+import '@fontsource/ibm-plex-mono/400.css'
+import '@fontsource/ibm-plex-mono/500.css'
 import 'katex/dist/katex.min.css'
 import './style.css'
+import { THEMES, FONTS, detectContext, applyTheme, applyFont, startFluid, fluid } from './themes.js'
+import { initUI, ui } from './ui.js'
 
-const md = new MarkdownIt({ html: true, linkify: true, typographer: true })
+hljs.registerLanguage('matlab', matlab)
+hljs.registerAliases(['octave'], { languageName: 'matlab' })
+
+export const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
+export const slug = s => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^\w\s-]/g, '').trim().replace(/\s+/g, '-')
+
+export const md = new MarkdownIt({ html: true, linkify: true, typographer: true })
   .use(footnote)
   .use(tasks, { label: true })
   .use(alerts, { titles: { note: 'Nota', tip: 'Suggerimento', important: 'Importante', warning: 'Attenzione', caution: 'Pericolo' } })
-  .use(anchor, { slugify: s => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^\w\s-]/g, '').trim().replace(/\s+/g, '-') })
+  .use(anchor, { slugify: slug })
   .use(katexPlugin.default || katexPlugin, { throwOnError: false })
 
-// Footnote markers as a bare number, not [1].
 md.renderer.rules.footnote_caption = (tokens, i) => String(tokens[i].meta.id + 1) + (tokens[i].meta.subId > 0 ? ':' + tokens[i].meta.subId : '')
-
-const esc = s => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
 md.renderer.rules.fence = (tokens, i) => {
-  const t = tokens[i], lang = t.info.trim().split(/\s+/)[0].toLowerCase()
+  const t = tokens[i], info = t.info.trim().split(/\s+/), lang = (info[0] || '').toLowerCase()
   if (lang === 'mermaid') return `<div class="mermaid-src" data-src="${esc(t.content)}"></div>`
+  const src = t.content.replace(/\n$/, '')
   let body
-  try { body = lang && hljs.getLanguage(lang) ? hljs.highlight(t.content, { language: lang }).value : esc(t.content) }
-  catch { body = esc(t.content) }
-  return `<div class="code"><div class="code-hd"><span class="lang">${esc(lang || 'testo')}</span><button class="copy" type="button">Copia</button></div><pre><code>${body}</code></pre></div>`
+  try { body = lang && hljs.getLanguage(lang) ? hljs.highlight(src, { language: lang }).value : esc(src) }
+  catch { body = esc(src) }
+  const lines = splitLines(body)
+  const file = info.slice(1).join(' ').replace(/^title=/, '').replace(/^["']|["']$/g, '')
+  return `<div class="code${lines.length > 4 ? ' numbered' : ''}"><div class="code-hd"><span class="lang">${esc(lang || 'testo')}</span>${file ? `<span class="file">${esc(file)}</span>` : ''}<button class="wrap" type="button">A capo</button><button class="copy" type="button">Copia</button></div><pre><code>${lines.map(l => `<span class="ln">${l}</span>`).join('')}</code></pre></div>`
 }
+
+// One <span class="ln"> per line; highlight spans that cross a newline are closed and reopened.
+function splitLines(html) {
+  const out = [], stack = []
+  let cur = ''
+  for (const [t] of html.matchAll(/<span[^>]*>|<\/span>|[^<]+|</g)) {
+    if (t.startsWith('<span')) { stack.push(t); cur += t }
+    else if (t === '</span>') { stack.pop(); cur += t }
+    else {
+      const parts = t.split('\n'); cur += parts[0]
+      for (const p of parts.slice(1)) { out.push(cur + '</span>'.repeat(stack.length)); cur = stack.join('') + p }
+    }
+  }
+  out.push(cur)
+  return out
+}
+
+// Bridge to the Mac app. Outside the app (tests in a browser) every call resolves to null.
+export const native = (cmd, args = {}) => window.webkit?.messageHandlers?.leggio
+  ? window.webkit.messageHandlers.leggio.postMessage({ cmd, ...args }).catch(() => null)
+  : Promise.resolve(null)
+
+export const state = { prefs: {}, path: '', name: '', text: '', context: 'appunti', words: 0, first: true }
+export const pref = (k, d) => state.prefs[k] ?? d
+export function setPref(k, v) { state.prefs[k] = v; native('setPref', { key: k, value: v }) }
 
 const $ = s => document.querySelector(s)
-const doc = $('#doc'), toc = $('#toc')
-let first = true
+const doc = $('#doc')
 
-// Called from Swift on open and on every save of the file.
-window.leggio = {
-  render({ text, base, name, modified }) {
-    const keepY = first ? 0 : scrollY
-    // <base> makes relative images and links resolve next to the .md file.
-    let b = document.querySelector('base') || document.head.appendChild(document.createElement('base'))
-    b.href = base
-
-    let fm = null
-    text = text.replace(/^---\r?\n([\s\S]*?)\r?\n---\r?\n/, (_, y) => { fm = y; return '' })
-    const fmTitle = fm && (fm.match(/^title:\s*["']?(.+?)["']?\s*$/m) || [])[1]
-
-    doc.innerHTML = md.render(text)
-    polish(name, fmTitle, text, modified)
-    buildToc()
-    renderMermaid()
-    if (first) { document.documentElement.classList.add('go'); first = false }
-    else { document.documentElement.classList.add('settled'); scrollTo(0, keepY) }
-  },
-  find: () => finder.open(),
-  findNext: back => finder.next(back),
+export function currentTheme() { return pref('theme', 'auto') === 'auto' ? state.context : pref('theme') }
+export function refreshTheme() {
+  const key = currentTheme()
+  applyTheme(key)
+  fluid.on = pref('motion', true)
+  document.documentElement.classList.toggle('still', !pref('motion', true))
+  native('theme', { bg: THEMES[key].bg, light: !!THEMES[key].light })
+  ui.themeChanged()
+  clearTimeout(refreshTheme.t)
+  refreshTheme.t = setTimeout(renderMermaid, 700) // after the colour fade
+}
+export function refreshFont() {
+  applyFont(pref('font', 'editoriale'))
+  document.documentElement.style.setProperty('--measure', pref('wide', false) ? '860px' : '690px')
+  document.fonts.ready.then(renderMermaid)
 }
 
-function polish(name, fmTitle, text, modified) {
-  // Title block: first h1, or front-matter title, or the file name.
-  let h1 = doc.firstElementChild?.tagName === 'H1' ? doc.firstElementChild : null
-  if (!h1) { h1 = document.createElement('h1'); h1.textContent = fmTitle || name.replace(/\.(md|markdown|mdown|mkd)$/i, ''); doc.prepend(h1) }
-  h1.classList.add('title')
-  const words = text.split(/\s+/).length
-  const meta = document.createElement('div')
-  meta.className = 'meta'
-  meta.innerHTML = `<span>${esc(name)}</span><span>${Math.max(1, Math.round(words / 220))} min di lettura</span>${modified ? `<span>${esc(modified)}</span>` : ''}`
-  h1.after(meta)
+// Called by the app on open, on every save, and when following a link.
+window.leggio = {
+  render(a) {
+    const fresh = a.fresh || state.first
+    const keepY = scrollY
+    Object.assign(state, { prefs: a.prefs || state.prefs, path: a.path || '', name: a.name || '', text: a.text })
+    const b = document.querySelector('base') || document.head.appendChild(document.createElement('base'))
+    b.href = a.base
 
-  // Wide tables scroll inside their own box; numeric columns align right.
+    let fm = null
+    const text = a.text.replace(/^---\r?\n([\s\S]*?)\r?\n---\r?\n/, (_, y) => { fm = y; return '' })
+    const fmTitle = fm && (fm.match(/^title:\s*["']?(.+?)["']?\s*$/m) || [])[1]
+    state.words = text.split(/\s+/).filter(Boolean).length
+    state.context = detectContext(text, state.path)
+
+    doc.innerHTML = md.render(text)
+    hero(fmTitle, a.modified)
+    polish()
+    refreshFont()
+    refreshTheme()
+    ui.rendered({ fresh, canBack: a.canBack, canForward: a.canForward })
+
+    const html = document.documentElement
+    if (fresh) {
+      html.classList.remove('go', 'settled'); void html.offsetWidth; html.classList.add('go')
+      clearTimeout(window.leggio.t)
+      window.leggio.t = setTimeout(() => html.classList.add('settled'), 1700)
+      if (a.find) setTimeout(() => window.leggioFind(a.find), 400)
+      else if (a.anchor) setTimeout(() => document.getElementById(a.anchor)?.scrollIntoView({ block: 'start' }), 60)
+      else if (a.savedY > 400) {
+        scrollTo(0, a.savedY)
+        ui.toast('Ripreso da dove eri', "Torna all'inizio", () => scrollTo({ top: 0, behavior: 'smooth' }))
+      } else scrollTo(0, 0)
+    } else { html.classList.add('settled'); scrollTo(0, keepY) }
+    state.first = false
+  },
+  cmd: name => ui.cmd(name),
+  find: () => ui.cmd('find'),
+  findNext: back => ui.findNext(back),
+}
+
+function hero(fmTitle, modified) {
+  const h1 = doc.firstElementChild?.tagName === 'H1' ? doc.firstElementChild : null
+  const title = h1 ? h1.innerHTML : esc(fmTitle || state.name.replace(/\.(md|markdown|mdown|mkd|mkdn)$/i, ''))
+  h1?.remove()
+  // The part after a colon goes italic, like a magazine deck.
+  $('#title').innerHTML = title.replace(/^([^<:]{4,}):\s+([^<]+)$/, '$1: <em>$2</em>')
+  const dirs = decodeURIComponent(state.path.replace(/^file:\/\//, '')).split('/').slice(-3, -1)
+  $('#crumb').innerHTML = dirs.map(d => `<span>${esc(d)}</span><i>/</i>`).join('') + `<b>${esc(state.name)}</b>`
+  const sections = doc.querySelectorAll('h2').length
+  $('#meta').innerHTML =
+    '<button class="chip ctx" data-cmd="theme" type="button"><span class="dot"></span><span id="ctx-name"></span></button>' +
+    (sections ? `<span class="chip">${sections} sezion${sections === 1 ? 'e' : 'i'}</span>` : '') +
+    `<span class="chip">${Math.max(1, Math.round(state.words / 220))} min di lettura</span>` +
+    (modified ? `<span class="chip">${esc(modified)}</span>` : '')
+}
+
+function polish() {
+  // Each h2 opens a numbered section that can be folded.
+  let n = 0
+  ;[...doc.querySelectorAll(':scope > h2')].forEach(h => {
+    const sec = document.createElement('section'); sec.className = 'sec'
+    h.before(sec)
+    const body = document.createElement('div'); body.className = 'sec-body'
+    let el = h.nextSibling
+    sec.appendChild(h)
+    while (el && !(el.nodeType === 1 && el.tagName === 'H2')) { const nx = el.nextSibling; body.appendChild(el); el = nx }
+    sec.appendChild(body)
+    h.insertAdjacentHTML('afterbegin', `<button class="fold" title="Chiudi o apri la sezione" type="button"></button><span class="secnum">${String(++n).padStart(2, '0')}</span>`)
+  })
+
   doc.querySelectorAll('table').forEach(t => {
-    // Paths in cells break after / and _ instead of mid-word.
     t.querySelectorAll('td code').forEach(c => { c.innerHTML = c.innerHTML.replace(/([/_])/g, '$1<wbr>') })
     const wrap = document.createElement('div'); wrap.className = 'table'
     t.replaceWith(wrap); wrap.appendChild(t)
+    wrap.insertAdjacentHTML('afterbegin', '<div class="tbl-tools"><button data-tbl="csv" type="button">Copia CSV</button><button data-tbl="max" type="button">Espandi</button></div>')
     const rows = [...(t.tBodies[0]?.rows || [])], head = t.tHead?.rows[0]
     if (!rows.length || !head) return
     for (let c = 0; c < head.cells.length; c++) {
+      head.cells[c].classList.add('sortable')
       const cells = rows.map(r => r.cells[c]).filter(Boolean)
       const vals = cells.map(td => td.textContent.trim()).filter(v => v && v !== '-' && v !== '—')
       if (vals.length && vals.every(v => /^[~≈<>±+\-−]?\s?[€$£]?\s?\d[\d.,'\s]*\s?(%|[a-zA-Zµμ€$£Ω°/]{0,5})$/.test(v))) {
-        head.cells[c]?.classList.add('num'); cells.forEach(td => td.classList.add('num'))
+        head.cells[c].classList.add('num'); cells.forEach(td => td.classList.add('num'))
       }
     }
   })
 
-  // A paragraph holding only an image becomes a figure; the title (or a real alt text) is the caption.
   doc.querySelectorAll('p > img:only-child').forEach(img => {
     const p = img.parentElement
     if (p.textContent.trim()) return
@@ -100,131 +191,51 @@ function polish(name, fmTitle, text, modified) {
     if (cap) { const fc = document.createElement('figcaption'); fc.textContent = cap; fig.appendChild(fc) }
   })
 
-  // Links that leave the document get a small arrow.
-  doc.querySelectorAll('a[href]').forEach(a => { if (/^https?:/.test(a.getAttribute('href'))) a.classList.add('ext') })
+  doc.querySelectorAll('a[href]').forEach(a => {
+    const h = a.getAttribute('href')
+    if (/^https?:/.test(h)) a.classList.add('ext')
+    else if (/\.(md|markdown|mdown|mkd|mkdn)(#.*)?$/i.test(h)) a.classList.add('mdlink')
+  })
 
-  // Entrance: each top-level block fades in, staggered, only on first open.
-  ;[...doc.children].slice(0, 14).forEach((el, i) => el.style.setProperty('--i', i))
+  // The blocks the entrance, focus mode and read-aloud walk through.
+  let i = 0
+  doc.querySelectorAll(':scope > *:not(.sec), .sec > h2, .sec-body > *').forEach(el => {
+    el.classList.add('blk'); el.style.setProperty('--i', Math.min(i++, 16))
+  })
 }
-
-function buildToc() {
-  const hs = [...doc.querySelectorAll('h2, h3')]
-  toc.innerHTML = hs.length < 2 ? '' : '<div class="toc-lbl">In questa pagina</div>' +
-    hs.map(h => `<a href="#${h.id}" class="${h.tagName.toLowerCase()}">${esc(h.textContent)}</a>`).join('')
-  document.documentElement.classList.toggle('has-toc', hs.length >= 2)
-  spy()
-}
-
-function spy() {
-  const hs = [...doc.querySelectorAll('h2, h3')], links = [...toc.querySelectorAll('a')]
-  let k = 0
-  hs.forEach((h, i) => { if (h.getBoundingClientRect().top < innerHeight * 0.3) k = i })
-  links.forEach((a, i) => a.classList.toggle('on', i === k))
-  const max = document.documentElement.scrollHeight - innerHeight
-  $('#progress').style.transform = `scaleX(${max > 0 ? scrollY / max : 0})`
-}
-addEventListener('scroll', spy, { passive: true })
-addEventListener('resize', spy)
 
 // ---------- Mermaid: loaded only when a document has a diagram ----------
 let mermaidReady
-const dark = matchMedia('(prefers-color-scheme: dark)')
-async function renderMermaid() {
-  const els = [...doc.querySelectorAll('.mermaid-src')]
+const MERMAID_URL = new URL('mermaid.min.js', document.currentScript?.src || location.href).href
+export async function renderMermaid() {
+  const els = [...doc.querySelectorAll('.mermaid-src, .mermaid:not(.err)')]
   if (!els.length) return
   mermaidReady ||= new Promise((ok, ko) => {
     const s = document.createElement('script'); s.src = MERMAID_URL; s.onload = ok; s.onerror = ko; document.head.appendChild(s)
   })
   try { await mermaidReady } catch { return }
-  const cs = getComputedStyle(document.documentElement), v = k => cs.getPropertyValue(k).trim()
+  const t = THEMES[currentTheme()], f = FONTS[pref('font', 'editoriale')]
   window.mermaid.initialize({
     startOnLoad: false, theme: 'base', securityLevel: 'strict',
     themeVariables: {
-      darkMode: dark.matches, background: v('--bg'), primaryColor: v('--panel'), primaryTextColor: v('--text'),
-      primaryBorderColor: v('--line-strong'), lineColor: v('--muted'), secondaryColor: v('--panel'), tertiaryColor: v('--panel'),
-      edgeLabelBackground: v('--bg'), fontFamily: 'Literata Variable, serif', fontSize: '15px',
+      darkMode: !t.light, background: t.bg, primaryColor: t.surface, primaryTextColor: t.text,
+      primaryBorderColor: t.accent2, lineColor: t.accent, secondaryColor: t.surface, tertiaryColor: t.surface,
+      edgeLabelBackground: t.bg, fontFamily: f.body.replace(/'/g, ''), fontSize: '15px',
     },
-    flowchart: { curve: 'basis' },
+    flowchart: { curve: 'basis', padding: 14 },
   })
   for (const [i, el] of els.entries()) {
-    try { el.innerHTML = (await window.mermaid.render('m' + Date.now() + i, el.dataset.src)).svg; el.className = 'mermaid' }
-    catch (e) { el.className = 'mermaid err'; el.innerHTML = `<pre>${esc(el.dataset.src)}</pre><div class="err-msg">Diagramma non valido: ${esc(String(e.message || e).split('\n')[0])}</div>` }
+    const src = el.dataset.src
+    const keep = el.classList.contains('blk') ? ' blk' : ''
+    try {
+      el.innerHTML = (await window.mermaid.render('m' + Date.now() + i, src)).svg
+      el.className = 'mermaid' + keep; el.title = 'Clic per ingrandire'
+    } catch (e) {
+      el.className = 'mermaid err' + keep
+      el.innerHTML = `<pre>${esc(src)}</pre><div class="err-msg">Diagramma non valido: ${esc(String(e.message || e).split('\n')[0])}</div>`
+    }
   }
 }
-// Base href changes how relative URLs resolve, so pin the script URL at load time.
-const MERMAID_URL = new URL('mermaid.min.js', document.currentScript?.src || location.href).href
-dark.addEventListener('change', () => {
-  doc.querySelectorAll('.mermaid').forEach(el => { el.className = 'mermaid-src'; el.innerHTML = '' })
-  renderMermaid()
-})
 
-// ---------- Clicks: copy, anchors, footnote previews, image zoom ----------
-document.addEventListener('click', e => {
-  const copy = e.target.closest('.copy')
-  if (copy) {
-    navigator.clipboard.writeText(copy.closest('.code').querySelector('code').innerText)
-    copy.textContent = 'Copiato ✓'; setTimeout(() => (copy.textContent = 'Copia'), 1400); return
-  }
-  // With <base> set, "#x" would resolve to another URL: scroll in place instead.
-  const a = e.target.closest('a[href^="#"]')
-  if (a) {
-    e.preventDefault()
-    const t = document.getElementById(decodeURIComponent(a.getAttribute('href').slice(1)))
-    t?.scrollIntoView({ behavior: 'smooth', block: 'start' }); return
-  }
-  const img = e.target.closest('#doc figure img, #doc p img')
-  if (img) { const lb = $('#lightbox'); lb.querySelector('img').src = img.src; lb.classList.add('on'); return }
-  if (e.target.closest('#lightbox')) $('#lightbox').classList.remove('on')
-})
-
-const pop = $('#pop')
-document.addEventListener('mouseover', e => {
-  const ref = e.target.closest('.footnote-ref a')
-  if (!ref) return
-  const note = document.getElementById(ref.getAttribute('href').slice(1))
-  if (!note) return
-  pop.innerHTML = note.innerHTML.replace(/<a[^>]*class="footnote-backref"[^>]*>.*?<\/a>/g, '')
-  const r = ref.getBoundingClientRect()
-  pop.style.left = Math.max(12, Math.min(r.left - 160, innerWidth - 360)) + 'px'
-  pop.style.top = (r.bottom + scrollY + 10) + 'px'
-  pop.classList.add('on')
-  ref.addEventListener('mouseleave', () => pop.classList.remove('on'), { once: true })
-})
-
-// ---------- Find bar (⌘F / ⌘G), uses the CSS Custom Highlight API ----------
-const finder = (() => {
-  const bar = $('#find'), input = bar.querySelector('input'), count = bar.querySelector('.n')
-  let hits = [], at = -1
-  const all = new Highlight(), cur = new Highlight()
-  CSS.highlights.set('find', all); CSS.highlights.set('find-cur', cur)
-  function search() {
-    all.clear(); cur.clear(); hits = []; at = -1
-    const q = input.value.toLowerCase()
-    if (q.length) {
-      const w = document.createTreeWalker(doc, NodeFilter.SHOW_TEXT)
-      for (let n; (n = w.nextNode());) {
-        const s = n.data.toLowerCase()
-        for (let i = s.indexOf(q); i >= 0; i = s.indexOf(q, i + q.length)) {
-          const r = new Range(); r.setStart(n, i); r.setEnd(n, i + q.length); hits.push(r); all.add(r)
-        }
-      }
-    }
-    count.textContent = q ? (hits.length ? `${hits.length}` : 'nessuno') : ''
-    if (hits.length) next(false)
-  }
-  function next(back) {
-    if (!hits.length) return
-    at = (at + (back ? -1 : 1) + hits.length) % hits.length
-    cur.clear(); cur.add(hits[at])
-    count.textContent = `${at + 1} di ${hits.length}`
-    const r = hits[at].getBoundingClientRect()
-    scrollTo({ top: scrollY + r.top - innerHeight / 3, behavior: 'smooth' })
-  }
-  function close() { bar.classList.remove('on'); all.clear(); cur.clear(); input.blur() }
-  input.addEventListener('input', search)
-  input.addEventListener('keydown', e => {
-    if (e.key === 'Enter') { e.preventDefault(); next(e.shiftKey) }
-    if (e.key === 'Escape') close()
-  })
-  return { open() { bar.classList.add('on'); input.focus(); input.select(); if (input.value) search() }, next }
-})()
+startFluid($('#fluid'))
+initUI()
