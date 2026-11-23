@@ -12,6 +12,10 @@
   --measure: 860px; --prose: 700px;
   --ft: 40px; --fx: 24px; --fb: 24px; --radius: 14px;
   --sw: 0px;
+  /* depth: light falls on the panel from above, the sidebar sits lower, in shadow */
+  --panel-top: color-mix(in srgb, var(--base), #fff 2%); --panel-bot: color-mix(in srgb, var(--base), #000 35%);
+  --lamp: color-mix(in srgb, var(--base), #fff 13%); --side-bg: color-mix(in srgb, var(--base), #000 35%);
+  --lamp-size: 80% calc((100vh - var(--ft) - var(--fb)) * .45);
   --ease: cubic-bezier(.2, .8, .2, 1);
   --shadow: 0 24px 60px -24px rgba(0, 0, 0, .8);
   /* Xcode colours for code */
@@ -24,6 +28,7 @@ html.light {
   --text: #1d1d1f; --body: #3a3a3c; --muted: #6e6e73;
   --line: color-mix(in srgb, var(--base), #1d2440 8%); --line-strong: color-mix(in srgb, var(--base), #1d2440 14%);
   --shadow: 0 24px 60px -28px rgba(0, 0, 0, .28);
+  --panel-top: #fff; --panel-bot: color-mix(in srgb, var(--base), #1d2440 5%); --lamp: #fff; --side-bg: color-mix(in srgb, var(--base), #1d2440 5%);
   --k: #9b2393; --s: #c41a16; --n: #1c00cf; --c: #5d6c79; --t: #0b4f79; --f: #326d74;
   --note: #2f63c8; --tip: #1f8a70; --important: #7444c4; --warning: #a8670d; --caution: #c2392f;
 }
@@ -41,10 +46,13 @@ body {
 /* The colour field fills the window; the panel floats on it with a margin all round. */
 #bg { position: fixed; inset: 0; width: 100%; height: 100%; display: block }
 #panel { position: fixed; top: var(--ft); left: var(--fx); right: var(--fx); bottom: var(--fb); overflow-y: auto; overflow-x: hidden; outline: none;
-  border-radius: var(--radius); background: var(--bg); border: 1px solid rgba(255, 255, 255, .08); box-shadow: 0 12px 32px -12px rgba(0, 0, 0, .55); transition: background .4s }
+  border-radius: var(--radius); border: 1px solid rgba(255, 255, 255, .12);
+  background: radial-gradient(var(--lamp-size) at 50% 0, var(--lamp), transparent 70%), linear-gradient(var(--panel-top), var(--panel-bot)) var(--bg);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .14), 0 40px 90px -30px rgba(0, 0, 0, .85); transition: background .4s }
 /* Text dissolves softly under the top edge while you scroll (sticky veil, painted once, no per-frame work). */
 #panel::before { content: ''; position: sticky; top: 0; z-index: 20; display: block; height: 64px; margin-bottom: -64px; pointer-events: none;
-  background: linear-gradient(var(--bg) 8%, color-mix(in srgb, var(--bg) 55%, transparent) 45%, transparent) }
+  background: radial-gradient(var(--lamp-size) at 50% 0, var(--lamp), transparent 70%) var(--panel-top);
+  -webkit-mask-image: linear-gradient(#000 8%, rgba(0, 0, 0, .55) 45%, transparent); mask-image: linear-gradient(#000 8%, rgba(0, 0, 0, .55) 45%, transparent) }
 .light #panel { border-color: rgba(0, 0, 0, .07); box-shadow: 0 24px 60px -16px rgba(30, 40, 80, .22) }
 ::selection { background: color-mix(in srgb, var(--accent) 35%, transparent) }
 ::-webkit-scrollbar { width: 10px; height: 10px }
@@ -230,14 +238,18 @@ th[data-dir=desc]::after { content: ' ↓' }
 
 /* ====================== Sidebar ====================== */
 #side { position: fixed; z-index: 30; left: calc(var(--fx) + 1px); top: calc(var(--ft) + 1px); bottom: calc(var(--fb) + 1px); width: 270px; padding: 22px 14px 14px; display: flex; flex-direction: column;
-  border-radius: var(--radius) 0 0 var(--radius); background: color-mix(in srgb, var(--surface) 55%, var(--bg)); border-right: 1px solid var(--line);
+  border-radius: var(--radius) 0 0 var(--radius); background: var(--side-bg); border-right: 1px solid rgba(0, 0, 0, .45); box-shadow: inset -14px 0 28px -16px rgba(0, 0, 0, .7);
   opacity: 0; transform: translateX(-10px); pointer-events: none; transition: opacity .3s, transform .45s var(--ease); font: 13px/1.4 var(--sans) }
 .side #side { opacity: 1; transform: none; pointer-events: auto }
 @media (max-width: 1020px) { .side #side { opacity: 0; pointer-events: none } .peek #side { opacity: 1; transform: none; pointer-events: auto; box-shadow: 30px 0 60px -30px rgba(0, 0, 0, .6) } }
-.tabs { display: flex; gap: 2px; padding: 3px; border-radius: 9px; background: var(--surface); margin-bottom: 18px; font-size: 12.5px }
+.tabs { display: flex; gap: 2px; padding: 3px; border-radius: 9px; background: rgba(0, 0, 0, .25); box-shadow: inset 0 1px 3px rgba(0, 0, 0, .5); margin-bottom: 18px; font-size: 12.5px }
 .tabs button { flex: 1; border: 0; background: none; padding: 6px; border-radius: 7px; cursor: pointer; color: var(--muted); font-weight: 500; transition: all .2s }
-.tabs button.sel { background: var(--line-strong); color: var(--text) }
+.tabs button.sel { background: var(--line-strong); color: var(--text); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .08), 0 2px 6px -2px rgba(0, 0, 0, .6) }
 .light .tabs button.sel { background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, .12) }
+.light .tabs { background: rgba(29, 36, 64, .07); box-shadow: inset 0 1px 2px rgba(0, 0, 0, .08) }
+.light #side { border-right-color: var(--line); box-shadow: inset -14px 0 24px -18px rgba(30, 40, 80, .18) }
+.light #outline .r.on { background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, .08), 0 4px 10px -6px rgba(30, 40, 80, .2) }
+.light #dock { border-color: rgba(0, 0, 0, .08); box-shadow: inset 0 1px 0 #fff, 0 20px 44px -14px rgba(30, 40, 80, .3) }
 .pane { flex: 1; overflow-y: auto; margin: 0 -4px; padding: 0 4px; position: relative }
 .pane[hidden] { display: none }
 #outline .where { display: flex; align-items: center; gap: 12px; padding: 0 6px 18px }
@@ -252,9 +264,9 @@ th[data-dir=desc]::after { content: ' ↓' }
 #o-map { position: absolute; left: 0; top: 0; width: 22px; overflow: visible }
 #o-map .m-rail { stroke: var(--line) }
 #o-map .m-fill { stroke: var(--accent); stroke-width: 1.5; opacity: .8 }
-#o-map .st { fill: var(--bg); stroke: var(--line-strong); stroke-width: 1.25; transition: r .3s var(--ease), fill .3s, stroke .3s }
+#o-map .st { fill: var(--side-bg); stroke: var(--line-strong); stroke-width: 1.25; transition: r .3s var(--ease), fill .3s, stroke .3s }
 #o-map .st.read { fill: var(--line-strong); stroke: var(--line-strong) }
-#o-map .st.on { fill: var(--bg); stroke: var(--accent); stroke-width: 2 }
+#o-map .st.on { fill: var(--side-bg); stroke: var(--accent); stroke-width: 2 }
 #outline .r { position: relative; display: flex; align-items: center; gap: 10px; border-radius: 7px; color: var(--muted); text-decoration: none; white-space: nowrap; transition: color .2s, background .2s }
 #outline .r .t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis }
 #outline .r.h2 { height: 31px; padding: 0 8px; font-size: 13px; font-weight: 500 }
@@ -262,7 +274,7 @@ th[data-dir=desc]::after { content: ' ↓' }
 #outline .r .n { font: 500 10.5px var(--mono); color: var(--line-strong); width: 16px; flex: none; transition: color .2s }
 #outline .r.read { color: var(--body) }
 #outline .r.read .n { color: var(--muted) }
-#outline .r.on { color: var(--text); background: var(--surface) }
+#outline .r.on { color: var(--text); background: color-mix(in srgb, var(--base), #fff 6%); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .06), 0 4px 10px -4px rgba(0, 0, 0, .6) }
 #outline .r.on .n { color: var(--accent) }
 #outline .r:hover { color: var(--text) }
 #outline .grp { margin: 0 0 4px 34px; transition: border-color .3s; padding-left: 10px; border-left: 1px solid var(--line-strong) }
@@ -286,7 +298,7 @@ th[data-dir=desc]::after { content: ' ↓' }
 
 /* ====================== Dock ====================== */
 #dock { position: fixed; z-index: 40; bottom: calc(var(--fb) + 16px); left: calc(var(--fx) + var(--sw) + (100vw - 2 * var(--fx) - var(--sw)) / 2); transform: translateX(-50%);
-  display: flex; align-items: center; gap: 2px; padding: 5px; border-radius: 16px; background: var(--raised); border: 1px solid var(--line-strong); box-shadow: var(--shadow);
+  display: flex; align-items: center; gap: 2px; padding: 5px; border-radius: 16px; background: linear-gradient(color-mix(in srgb, var(--base), #fff 11%), color-mix(in srgb, var(--base), #fff 5%)); border: 1px solid rgba(255, 255, 255, .1); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .12), 0 24px 50px -10px rgba(0, 0, 0, .85);
   transition: transform .45s var(--ease), opacity .35s, left .45s var(--ease); font: 500 12.5px/1 var(--sans) }
 #dock.away { transform: translate(-50%, 150%); opacity: 0 }
 #dock button { width: 36px; height: 36px; display: grid; place-items: center; border: 0; border-radius: 11px; background: none; cursor: pointer; color: var(--muted); transition: background .2s, color .2s, transform .15s }
