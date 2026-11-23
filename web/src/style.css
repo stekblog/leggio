@@ -266,7 +266,10 @@ th[data-dir=desc]::after { content: ' ↓' }
 #outline .where svg { width: 34px; height: 34px; flex: none; transform: rotate(-90deg) }
 #outline .where circle { fill: none; stroke-width: 3 }
 #outline .ring-bg { stroke: var(--line-strong) }
-#outline .ring { stroke: var(--accent); stroke-linecap: round; stroke-dasharray: 1 100 }
+#outline .ring { stroke: var(--accent); stroke-linecap: round; stroke-dasharray: 1 100; stroke-width: 2.5; filter: drop-shadow(0 0 2.5px color-mix(in srgb, var(--accent) 70%, transparent)) }
+/* Instrument-cluster dial: 24 fine ticks round the progress arc. */
+#outline .ticks { stroke: var(--line-strong); stroke-width: 1.5; stroke-dasharray: .45 3.7167 }
+#outline .ring-bg { stroke-width: 2.5 }
 #outline .where div { min-width: 0 }
 #outline .where b { display: block; color: var(--text); font-size: 14px; font-weight: 600; letter-spacing: -.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
 #outline .where span { display: block; font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
@@ -320,6 +323,13 @@ th[data-dir=desc]::after { content: ' ↓' }
 #dock .sep { width: 1px; height: 20px; background: var(--line-strong); margin: 0 4px }
 #d-left { padding: 0 10px 0 6px; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums }
 #d-left:empty { display: none }
+/* The minutes read like a car's range: backlit figure, small unit. */
+#d-left { font-size: 11px }
+#d-left b { font: 600 13.5px var(--mono); color: var(--text); margin-right: 1px; text-shadow: 0 0 9px color-mix(in srgb, var(--accent) 55%, transparent) }
+/* Console ambient strip: a short glowing line along the dock's lower lip. */
+#dock::after { content: ''; position: absolute; left: 24%; right: 24%; bottom: -1px; height: 1px; pointer-events: none; opacity: .6;
+  background: linear-gradient(90deg, transparent, var(--accent), transparent); box-shadow: 0 0 12px 1px color-mix(in srgb, var(--accent) 35%, transparent) }
+.light #dock::after { opacity: .35 }
 #tip { position: fixed; z-index: 70; transform: translate(-50%, -100%); padding: 6px 9px; border-radius: 7px; font: 500 12px/1 var(--sans); white-space: pre;
   background: var(--text); color: var(--bg); pointer-events: none; opacity: 0; transition: opacity .15s }
 #tip.on { opacity: 1 }

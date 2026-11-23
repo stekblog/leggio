@@ -125,7 +125,7 @@ function buildOutline() {
   })
   if (open) html_ += '</div>'
   $('#outline').innerHTML = `
-    <div class="where"><svg viewBox="0 0 38 38"><circle cx="19" cy="19" r="15" class="ring-bg"/><circle cx="19" cy="19" r="15" class="ring" id="o-ring" pathLength="100"/></svg>
+    <div class="where"><svg viewBox="0 0 38 38"><circle cx="19" cy="19" r="17.5" class="ticks" pathLength="100"/><circle cx="19" cy="19" r="13" class="ring-bg"/><circle cx="19" cy="19" r="13" class="ring" id="o-ring" pathLength="100"/></svg>
       <div><b id="o-cur"></b><span id="o-sub"></span></div></div>
     <div class="map"><svg id="o-map"></svg>${html_}</div>
     ${Object.keys(tags).length ? '' : '<p class="hint">Clic destro su un capitolo per dargli un\'etichetta</p>'}`
@@ -214,7 +214,7 @@ function frame() {
   const ahead = !tops.length || tops[0] >= line ? total : wordsFrom[k] - f * (wordsFrom[k] - (wordsFrom[k + 1] ?? 0))
   const left = Math.max(1, Math.ceil(ahead / 200)) // ~200 words a minute, a calm reading pace
   updateOutline(k, f, left, done, ahead)
-  $('#d-left').textContent = done ? '✓ finito' : `${left} min`
+  $('#d-left').innerHTML = done ? '✓ finito' : `<b>${left}</b> min`
   dockVisibility()
   if (html.classList.contains('focus')) markCurrent()
   clearTimeout(saveT); saveT = setTimeout(() => native('scroll', { y: scroller.scrollTop }), 400)
