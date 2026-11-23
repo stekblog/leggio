@@ -1,6 +1,6 @@
 // Everything you click or press: dock, sidebar, ⌘K palette, popovers, reading tools.
 import { createElement, PanelLeft, Search, Type, Focus, AudioLines, ArrowLeft, ArrowRight, SquarePen, Minus, Plus, FileText, Hash, Sparkles, CornerDownLeft } from 'lucide'
-import { state, pref, setPref, native, esc, md, refreshLook, setMode, scroller, BACKDROPS } from './main.js'
+import { state, pref, setPref, native, esc, md, refreshLook, setTheme, scroller, BACKDROPS, THEMES, fieldColors } from './main.js'
 
 const $ = s => document.querySelector(s)
 const $$ = s => [...document.querySelectorAll(s)]
@@ -24,8 +24,8 @@ export function initUI() {
     scroller.focus({ preventScroll: true })
   }
   ui.themeChanged = () => {
-    $$('#pop-look [data-mode]').forEach(b => b.classList.toggle('sel', b.dataset.mode === pref('mode', 'auto')))
-    $$('#pop-look [data-wide]').forEach(b => b.classList.toggle('sel', (b.dataset.wide === '1') === pref('wide', false)))
+    $$('#pop-look [data-theme]').forEach(b => b.classList.toggle('sel', b.dataset.theme === pref('theme', 'grafite')))
+    $$('#pop-look [data-wide]').forEach(b => b.classList.toggle('sel', (b.dataset.wide === '1') === pref('wide', true)))
     $('#motion').classList.toggle('on', pref('motion', true))
     $$('#pop-look [data-bd]').forEach(b => b.classList.toggle('sel', b.dataset.bd === pref('backdrop', 'grafite')))
   }
@@ -43,10 +43,9 @@ const COMMANDS = {
   look: { label: 'Aspetto e dimensione del testo', run: () => togglePop('look') },
   focus: { label: 'Modalità concentrazione', key: '⌘⇧F', run: () => { html.classList.toggle('focus'); $('#d-focus').classList.toggle('on', html.classList.contains('focus')); onScroll() } },
   speak: { label: 'Leggi ad alta voce', key: '⌘⇧L', run: () => toggleSpeak() },
-  dark: { label: 'Aspetto scuro', run: () => setMode('dark') },
-  light: { label: 'Aspetto chiaro', run: () => setMode('light') },
-  auto: { label: 'Aspetto come il Mac', run: () => setMode('auto') },
-  wide: { label: 'Righe più larghe o più strette', run: () => { setPref('wide', !pref('wide', false)); refreshLook() } },
+  dark: { label: 'Tema Grafite', run: () => setTheme('grafite') },
+  light: { label: 'Tema Foglio bianco', run: () => setTheme('bianco') },
+  wide: { label: 'Righe più larghe o più strette', run: () => { setPref('wide', !pref('wide', true)); refreshLook() } },
   backdrop: { label: 'Cambia sfondo', run: () => { const k = Object.keys(BACKDROPS); setPref('backdrop', k[(k.indexOf(pref('backdrop', 'grafite')) + 1) % k.length]); refreshLook(); toast('Sfondo: ' + BACKDROPS[pref('backdrop')].name) } },
   motion: { label: 'Sfondo in movimento sì o no', run: () => { setPref('motion', !pref('motion', true)); refreshLook() } },
   edit: { label: "Apri nell'editor", key: '⌘E', run: () => native('edit') },
@@ -180,24 +179,23 @@ function paintPal() {
 
 // ---------- Look popover: light/dark, size, line width, moving cover ----------
 function popovers() {
-  // each swatch: the panel colour in the middle, the field's colours around it
-  const swatch = ([k, b]) => {
-    const f = b.field || [getComputedStyle(document.documentElement).getPropertyValue('--accent') || '#9d9bf7', '#4f46e5', '#a21caf']
-    return `<button data-bd="${k}" type="button"><b style="background:linear-gradient(135deg,${f[0]},${f[1]} 55%,${f[2]})"><i style="display:block;margin:7px;height:20px;border-radius:5px;background:${b.dark}"></i></b>${b.name}</button>`
-  }
+  // theme swatch: the panel with two lines of text; backdrop swatch: the field around the current panel
+  const themeSw = ([k, t]) => `<button data-theme="${k}" type="button"><b class="sw-theme" style="background:${t.base};color:${t.light ? '#1d1d1f' : '#f2f2f2'}"><i></i><i></i></b>${t.name}</button>`
+  const fieldSw = ([k, b]) => { const f = fieldColors(b, state.context)
+    return `<button data-bd="${k}" type="button"><b style="background:linear-gradient(135deg,${f[0]},${f[1]} 55%,${f[2]})"><i class="sw-panel"></i></b>${b.name}</button>` }
   $('#pop-look').innerHTML = `
-    <div class="pop-h">Sfondo</div>
-    <div class="swatches">${Object.entries(BACKDROPS).map(swatch).join('')}</div>
-    <div class="pop-h">Aspetto</div>
-    <div class="seg three"><button data-mode="auto" type="button">Come il Mac</button><button data-mode="dark" type="button">Scuro</button><button data-mode="light" type="button">Chiaro</button></div>
+    <div class="pop-h">Tema</div>
+    <div class="swatches four">${Object.entries(THEMES).map(themeSw).join('')}</div>
+    <div class="pop-h">Sfondo intorno</div>
+    <div class="swatches">${Object.entries(BACKDROPS).map(fieldSw).join('')}</div>
     <div class="pop-h">Dimensione del testo</div>
     <div class="seg"><button data-size="-1" type="button">${icon(Minus, 14)}</button><span id="size-lbl">100%</span><button data-size="1" type="button">${icon(Plus, 14)}</button></div>
     <div class="pop-h">Righe</div>
     <div class="seg two"><button data-wide="0" type="button">Comode</button><button data-wide="1" type="button">Larghe</button></div>
     <button id="motion" class="toggle" data-cmd="motion" type="button"><span>Sfondo in movimento</span><i></i></button>`
   $('#pop-look').addEventListener('click', async e => {
-    const m = e.target.closest('[data-mode]'), s = e.target.closest('[data-size]'), w = e.target.closest('[data-wide]'), bd = e.target.closest('[data-bd]')
-    if (m) setMode(m.dataset.mode)
+    const m = e.target.closest('[data-theme]'), s = e.target.closest('[data-size]'), w = e.target.closest('[data-wide]'), bd = e.target.closest('[data-bd]')
+    if (m) setTheme(m.dataset.theme)
     if (bd) { setPref('backdrop', bd.dataset.bd); refreshLook() }
     if (s) { const z = await native('zoom', { step: +s.dataset.size }); if (z) $('#size-lbl').textContent = Math.round(z * 100) + '%' }
     if (w) { setPref('wide', w.dataset.wide === '1'); refreshLook() }

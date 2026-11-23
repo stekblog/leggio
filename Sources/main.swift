@@ -17,12 +17,11 @@ func isMarkdown(_ u: URL) -> Bool { markdownExtensions.contains(u.pathExtension.
 let pageBackground = NSColor(name: nil) { $0.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
     ? NSColor(srgbRed: 8 / 255, green: 9 / 255, blue: 10 / 255, alpha: 1) : .white }
 
-/// "auto" follows the Mac; "dark"/"light" force it for every window.
+/// The theme decides: "light" for Foglio bianco, dark for the others.
 func applyMode(_ w: NSWindow?) {
     switch prefs["mode"] as? String {
-    case "dark": w?.appearance = NSAppearance(named: .darkAqua)
     case "light": w?.appearance = NSAppearance(named: .aqua)
-    default: w?.appearance = nil
+    default: w?.appearance = NSAppearance(named: .darkAqua) // the default theme (Grafite) is dark
     }
 }
 

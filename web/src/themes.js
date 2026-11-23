@@ -37,32 +37,36 @@ const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t)
 const dark = matchMedia('(prefers-color-scheme: dark)')
 export const isDark = () => dark.matches
 
-// Backgrounds the reader can pick: the panel's tint (dark / light) and the three colours of the field behind it.
-// 'notte' keeps the document's accent in the field; the others use their own colours.
-export const BACKDROPS = {
-  notte: { name: 'Notte', dark: '#0c0d10', light: '#fcfcfd', field: null },
-  grafite: { name: 'Grafite', dark: '#1c1d21', light: '#f6f6f4', field: ['#8b93a3', '#3d4350', '#a8957f'] },
-  oceano: { name: 'Oceano', dark: '#0f1828', light: '#f4f8fd', field: ['#1fb5c9', '#2d4fd6', '#6a3fd1'] },
-  bosco: { name: 'Bosco', dark: '#0f1d19', light: '#f4faf6', field: ['#2fbf8a', '#0f6e6a', '#b8c94a'] },
-  prugna: { name: 'Prugna', dark: '#1b1324', light: '#fbf7fd', field: ['#c04fd6', '#5b3fd9', '#f0607a'] },
-  tramonto: { name: 'Tramonto', dark: '#1f1613', light: '#fdf8f4', field: ['#ff8a3d', '#e0457b', '#7a3fd1'] },
-  // the quiet family, same mood as Grafite: greys with a hint of one colour
-  ardesia: { name: 'Ardesia', dark: '#1a1d23', light: '#f5f7fa', field: ['#8fa3bf', '#2c3748', '#b4c0d0'] },
-  titanio: { name: 'Titanio', dark: '#1e1d1b', light: '#f8f7f4', field: ['#bcb09c', '#47433d', '#8f887c'] },
-  platino: { name: 'Platino', dark: '#222326', light: '#f7f7f8', field: ['#d6d9df', '#5f636c', '#a6abb4'] },
-  salvia: { name: 'Salvia', dark: '#1a1e1c', light: '#f5f8f6', field: ['#9bb0a0', '#3a4740', '#c2c4a4'] },
-  ottone: { name: 'Ottone', dark: '#1f1d19', light: '#faf8f3', field: ['#c9ad78', '#4b4235', '#8e8572'] },
-  glicine: { name: 'Glicine', dark: '#1d1c22', light: '#f8f7fb', field: ['#a99fc8', '#423d58', '#c4aec0'] },
+// Themes = the reading panel. 'bianco' is the only light one (the window follows it).
+export const THEMES = {
+  bianco: { name: 'Foglio bianco', base: '#fcfcfd', light: true },
+  nero: { name: 'Nero', base: '#0c0d10' },
+  grafite: { name: 'Grafite', base: '#1c1d21' },
+  oceano: { name: 'Oceano', base: '#0f1828' },
 }
+// Backdrops = only the moving field around the panel. 'notte' uses the document's accent.
+export const BACKDROPS = {
+  notte: { name: 'Notte', field: null },
+  grafite: { name: 'Grafite', field: ['#8b93a3', '#3d4350', '#a8957f'] },
+  oceano: { name: 'Oceano', field: ['#1fb5c9', '#2d4fd6', '#6a3fd1'] },
+  bosco: { name: 'Bosco', field: ['#2fbf8a', '#0f6e6a', '#b8c94a'] },
+  prugna: { name: 'Prugna', field: ['#c04fd6', '#5b3fd9', '#f0607a'] },
+  tramonto: { name: 'Tramonto', field: ['#ff8a3d', '#e0457b', '#7a3fd1'] },
+  argento: { name: 'Argento', field: ['#9a9ea6', '#2c2e33', '#5b5f66'] },
+  ciano: { name: 'Ciano', field: ['#4a78b8', '#1b2338', '#2fb6c9'] },
+  ametista: { name: 'Ametista', field: ['#7a5bb0', '#2a1f3d', '#b07ad0'] },
+  muschio: { name: 'Muschio', field: ['#7c8869', '#22261f', '#a3ad93'] },
+}
+export const fieldColors = (b, context) => b.field || [ACCENTS[context], '#4f46e5', '#a21caf']
 
-export function applyLook(context, backdrop = 'grafite') {
-  const r = document.documentElement, light = !dark.matches, b = BACKDROPS[backdrop] || BACKDROPS.grafite
+export function applyLook(context, theme = 'grafite', backdrop = 'grafite') {
+  const r = document.documentElement, t = THEMES[theme] || THEMES.grafite, b = BACKDROPS[backdrop] || BACKDROPS.grafite
+  const light = !!t.light
   r.classList.toggle('light', light)
   r.style.setProperty('--accent', ACCENTS[context])
-  r.style.setProperty('--base', light ? b.light : b.dark)
-  const a = hex(ACCENTS[context])
-  const [c1, c2, c3] = (b.field || [ACCENTS[context], '#4f46e5', '#a21caf']).map(hex)
-  const base = hex(light ? b.light : b.dark)
+  r.style.setProperty('--base', t.base)
+  const [c1, c2, c3] = fieldColors(b, context).map(hex)
+  const base = hex(t.base)
   fluid.target = light
     ? [mix(base, [.85, .87, .92], .5), mix([1, 1, 1], c1, .38), mix([1, 1, 1], c2, .25), mix([1, 1, 1], c3, .18)]
     : [mix(base, [0, 0, 0], .45), c1, b.field ? c2 : mix(c2, [1, 1, 1], .08), c3]
