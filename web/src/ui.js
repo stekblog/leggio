@@ -95,12 +95,10 @@ function sidebar() {
     if (t.dataset.tab === 'outline') requestAnimationFrame(drawMap)
   })
 }
-// ---------- Index as a map: one station per heading, arcs between chapters that point at each other ----------
+// ---------- Index as a map: one station per heading, filled up to where you are ----------
 const TAGS = { fatto: '#6fcf97', 'da rivedere': '#f2c94c', importante: '#f28fad', dubbio: '#7ab8ff' }
-const ARC = ['#f2c94c', '#7ab8ff', '#f28fad', '#b38cff', '#6fcf97']
 const headText = h => h.textContent.replace(/^\d{2}/, '').trim()
 const fileTags = () => (pref('tags', {})[state.path] || {})
-let links = []
 
 function buildOutline() {
   const hs = $$('#doc h2, #doc h3'), tags = fileTags()
@@ -118,39 +116,12 @@ function buildOutline() {
     }
   })
   if (open) html_ += '</div>'
-  links = findLinks(hs)
-  const legend = links.slice(0, 3).map(l => `<span><i style="background:${l.c}${l.shared ? ';opacity:.7' : ''}"></i>${esc(headText(hs[l.a]))} ${l.shared ? '↔' : '→'} ${esc(headText(hs[l.b]))}</span>`).join('')
   $('#outline').innerHTML = `
     <div class="where"><svg viewBox="0 0 38 38"><circle cx="19" cy="19" r="15" class="ring-bg"/><circle cx="19" cy="19" r="15" class="ring" id="o-ring" pathLength="100"/></svg>
       <div><b id="o-cur"></b><span id="o-sub"></span></div></div>
     <div class="map"><svg id="o-map"></svg>${html_}</div>
-    ${legend ? `<div class="legend">${legend}</div>` : ''}
     ${Object.keys(tags).length ? '' : '<p class="hint">Clic destro su un capitolo per dargli un\'etichetta</p>'}`
   requestAnimationFrame(drawMap)
-}
-
-// Which heading each link lives under; internal "#x" links make solid arcs, two chapters linking the same file a dashed one.
-function findLinks(hs) {
-  const idx = new Map(hs.map((h, i) => [h, i])), out = [], seen = new Set(), shared = new Map()
-  let cur = -1
-  for (const el of $$('#doc h2, #doc h3, #doc a[href], #doc .path')) {
-    if (idx.has(el)) { cur = idx.get(el); continue }
-    if (cur < 0) continue
-    const href = el.getAttribute('href') || '', key = el.dataset.path || (href.startsWith('#') ? '' : href)
-    if (href.startsWith('#')) {
-      const t = document.getElementById(decodeURIComponent(href.slice(1)))
-      const h = t && (idx.has(t) ? t : t.closest('.sec')?.querySelector('h2'))
-      const j = idx.get(h)
-      if (j != null && j !== cur && !seen.has(cur + '>' + j)) { seen.add(cur + '>' + j); out.push({ a: cur, b: j }) }
-    } else if (key) {
-      const set = shared.get(key) || new Set(); set.add(cur); shared.set(key, set)
-    }
-  }
-  for (const set of shared.values()) {
-    const [a, b] = [...set]
-    if (b != null && !seen.has(a + '>' + b)) { seen.add(a + '>' + b); out.push({ a, b, shared: true }) }
-  }
-  return out.slice(0, ARC.length).map((l, i) => ({ ...l, c: ARC[i] }))
 }
 
 function drawMap() {
@@ -160,10 +131,6 @@ function drawMap() {
   const x = 12, last = y[y.length - 1]
   map.setAttribute('height', last + 8)
   let s = `<line x1="${x}" y1="${y[0]}" x2="${x}" y2="${last}" class="m-rail"/><line x1="${x}" y1="${y[0]}" x2="${x}" y2="${y[0]}" class="m-fill" id="o-fill"/>`
-  for (const l of links) {
-    const ya = y[l.a], yb = y[l.b], w = 6 + Math.min(10, Math.abs(yb - ya) / 14)
-    s += `<path d="M${x} ${ya} C ${x + w * 1.6} ${ya}, ${x + w * 1.6} ${yb}, ${x} ${yb}" stroke="${l.c}" class="m-arc${l.shared ? ' dash' : ''}"/>`
-  }
   s += rows.map((r, i) => `<circle cx="${x}" cy="${y[i]}" r="${r.classList.contains('h3') ? 2.5 : 4}" class="st" data-i="${i}"/>`).join('')
   map.innerHTML = s
   map.ys = y
