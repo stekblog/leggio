@@ -27,7 +27,7 @@ export function initUI() {
     $$('#pop-look [data-mode]').forEach(b => b.classList.toggle('sel', b.dataset.mode === pref('mode', 'auto')))
     $$('#pop-look [data-wide]').forEach(b => b.classList.toggle('sel', (b.dataset.wide === '1') === pref('wide', false)))
     $('#motion').classList.toggle('on', pref('motion', true))
-    $$('#pop-look [data-bd]').forEach(b => b.classList.toggle('sel', b.dataset.bd === pref('backdrop', 'notte')))
+    $$('#pop-look [data-bd]').forEach(b => b.classList.toggle('sel', b.dataset.bd === pref('backdrop', 'grafite')))
   }
   ui.cmd = name => COMMANDS[name]?.run()
 }
@@ -47,7 +47,7 @@ const COMMANDS = {
   light: { label: 'Aspetto chiaro', run: () => setMode('light') },
   auto: { label: 'Aspetto come il Mac', run: () => setMode('auto') },
   wide: { label: 'Righe più larghe o più strette', run: () => { setPref('wide', !pref('wide', false)); refreshLook() } },
-  backdrop: { label: 'Cambia sfondo', run: () => { const k = Object.keys(BACKDROPS); setPref('backdrop', k[(k.indexOf(pref('backdrop', 'notte')) + 1) % k.length]); refreshLook(); toast('Sfondo: ' + BACKDROPS[pref('backdrop')].name) } },
+  backdrop: { label: 'Cambia sfondo', run: () => { const k = Object.keys(BACKDROPS); setPref('backdrop', k[(k.indexOf(pref('backdrop', 'grafite')) + 1) % k.length]); refreshLook(); toast('Sfondo: ' + BACKDROPS[pref('backdrop')].name) } },
   motion: { label: 'Sfondo in movimento sì o no', run: () => { setPref('motion', !pref('motion', true)); refreshLook() } },
   edit: { label: "Apri nell'editor", key: '⌘E', run: () => native('edit') },
   reveal: { label: 'Mostra nel Finder', key: '⌘⇧R', run: () => native('reveal') },

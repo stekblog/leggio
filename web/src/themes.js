@@ -46,10 +46,17 @@ export const BACKDROPS = {
   bosco: { name: 'Bosco', dark: '#0f1d19', light: '#f4faf6', field: ['#2fbf8a', '#0f6e6a', '#b8c94a'] },
   prugna: { name: 'Prugna', dark: '#1b1324', light: '#fbf7fd', field: ['#c04fd6', '#5b3fd9', '#f0607a'] },
   tramonto: { name: 'Tramonto', dark: '#1f1613', light: '#fdf8f4', field: ['#ff8a3d', '#e0457b', '#7a3fd1'] },
+  // the quiet family, same mood as Grafite: greys with a hint of one colour
+  ardesia: { name: 'Ardesia', dark: '#1a1d23', light: '#f5f7fa', field: ['#8fa3bf', '#2c3748', '#b4c0d0'] },
+  titanio: { name: 'Titanio', dark: '#1e1d1b', light: '#f8f7f4', field: ['#bcb09c', '#47433d', '#8f887c'] },
+  platino: { name: 'Platino', dark: '#222326', light: '#f7f7f8', field: ['#d6d9df', '#5f636c', '#a6abb4'] },
+  salvia: { name: 'Salvia', dark: '#1a1e1c', light: '#f5f8f6', field: ['#9bb0a0', '#3a4740', '#c2c4a4'] },
+  ottone: { name: 'Ottone', dark: '#1f1d19', light: '#faf8f3', field: ['#c9ad78', '#4b4235', '#8e8572'] },
+  glicine: { name: 'Glicine', dark: '#1d1c22', light: '#f8f7fb', field: ['#a99fc8', '#423d58', '#c4aec0'] },
 }
 
-export function applyLook(context, backdrop = 'notte') {
-  const r = document.documentElement, light = !dark.matches, b = BACKDROPS[backdrop] || BACKDROPS.notte
+export function applyLook(context, backdrop = 'grafite') {
+  const r = document.documentElement, light = !dark.matches, b = BACKDROPS[backdrop] || BACKDROPS.grafite
   r.classList.toggle('light', light)
   r.style.setProperty('--accent', ACCENTS[context])
   r.style.setProperty('--base', light ? b.light : b.dark)

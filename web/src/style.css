@@ -1,7 +1,7 @@
 /* A dark (or white) reading panel floating on a slow colour field, like Raycast's site. The Mac decides dark or light. */
 :root {
   /* every panel colour comes from --base, the backdrop the reader picked */
-  --base: #0c0d10; --bg: var(--base);
+  --base: #1c1d21; --bg: var(--base);
   --surface: color-mix(in srgb, var(--base), #fff 3.5%); --raised: color-mix(in srgb, var(--base), #fff 6.5%);
   --text: #f7f8f8; --body: #c9cdd3; --muted: #8a8f98;
   --line: color-mix(in srgb, var(--base), #fff 8%); --line-strong: color-mix(in srgb, var(--base), #fff 14%);

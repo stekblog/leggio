@@ -70,7 +70,7 @@ const $ = s => document.querySelector(s)
 const doc = $('#doc')
 
 export function refreshLook() {
-  applyLook(state.context, pref('backdrop', 'notte'))
+  applyLook(state.context, pref('backdrop', 'grafite'))
   fluid.on = pref('motion', true)
   document.documentElement.style.setProperty('--measure', pref('wide', false) ? '820px' : '680px')
   ui.themeChanged()
