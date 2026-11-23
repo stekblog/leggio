@@ -71,7 +71,7 @@ const doc = $('#doc')
 
 export function refreshLook() {
   applyLook(state.context, pref('theme', 'grafite'), pref('backdrop', 'grafite'), pref('accent', ''))
-  fluid.on = pref('motion', true); fluid.drawn = false
+  fluid.on = pref('motion', true); document.documentElement.classList.toggle('still', !fluid.on); fluid.drawn = false
   document.documentElement.style.setProperty('--measure', pref('wide', true) ? '820px' : '680px')
   ui.themeChanged()
   clearTimeout(refreshLook.t)
@@ -265,5 +265,5 @@ export async function renderMermaid() {
   }
 }
 
-startFluid($('#bg'))
+startFluid($('#bg'), scroller)
 initUI()

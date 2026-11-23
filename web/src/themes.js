@@ -65,6 +65,7 @@ export function applyLook(context, theme = 'grafite', backdrop = 'grafite', acce
   r.classList.toggle('light', light)
   r.style.setProperty('--accent', accent || ACCENTS[context])
   r.style.setProperty('--base', t.base)
+  b.field.forEach((c, i) => r.style.setProperty('--f' + (i + 1), c)) // the field's colours, for the panel's rim
   const [c1, c2, c3] = b.field.map(hex)
   const base = hex(t.base)
   fluid.target = light
@@ -76,10 +77,10 @@ export const onSchemeChange = fn => dark.addEventListener('change', fn)
 // ---------- Moving colour field (domain-warped noise, very slow, half resolution) ----------
 export const fluid = { target: [[.03, .03, .04], [.1, .4, .35], [.25, .22, .8], [.5, .1, .55]], cur: null, on: true }
 
-export function startFluid(canvas) {
+export function startFluid(canvas, panel) {
   const g = canvas.getContext('webgl', { antialias: false })
   if (!g) return
-  const FS = `precision highp float;uniform vec2 r;uniform float t;uniform vec3 c0,c1,c2,c3;
+  const FS = `precision highp float;uniform vec2 r;uniform float t,k,rad;uniform vec4 R;uniform vec3 c0,c1,c2,c3;
 float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
 float fbm(vec2 p){float v=0.,a=.5;for(int k=0;k<5;k++){v+=a*n(p);p*=2.02;a*=.5;}return v;}
@@ -89,6 +90,8 @@ float f=fbm(p+2.5*w);vec3 col=c0;
 col=mix(col,c1,smoothstep(.2,.65,f)*smoothstep(.75,.05,uv.x+q.y-.5+(1.-uv.y)*.2));
 col=mix(col,c2,smoothstep(.2,.65,f)*smoothstep(.4,.95,uv.x+q.x-.5+uv.y*.15));
 col=mix(col,c3,smoothstep(.3,.7,w.y)*smoothstep(.65,.0,uv.y));
+vec2 qq=abs(gl_FragCoord.xy-(R.xy+R.zw*.5))-(R.zw*.5-rad);float d=max(length(max(qq,0.))+min(max(qq.x,qq.y),0.)-rad,0.)/k;
+float halo=exp(-d/38.);col=col*(1.+.85*halo)+c1*.10*halo;
 gl_FragColor=vec4(col,1.);}`
   const sh = (ty, src) => { const s = g.createShader(ty); g.shaderSource(s, src); g.compileShader(s); return s }
   const pr = g.createProgram()
@@ -101,8 +104,13 @@ gl_FragColor=vec4(col,1.);}`
   const fit = () => {
     canvas.width = canvas.clientWidth * .5; canvas.height = canvas.clientHeight * .5
     g.viewport(0, 0, canvas.width, canvas.height); g.uniform2f(U('r'), canvas.width, canvas.height)
+    // the field lights up just around the panel's edges, so the moving colours hug the container
+    const b = panel.getBoundingClientRect(), K = canvas.width / innerWidth
+    g.uniform4f(U('R'), b.left * K, (innerHeight - b.bottom) * K, b.width * K, b.height * K)
+    g.uniform1f(U('k'), K); g.uniform1f(U('rad'), parseFloat(getComputedStyle(panel).borderTopLeftRadius) * K)
+    fluid.drawn = false
   }
-  fit(); new ResizeObserver(fit).observe(canvas)
+  fit(); new ResizeObserver(fit).observe(canvas); new ResizeObserver(fit).observe(panel)
   const t0 = performance.now() - 40000
   let odd = false
   function loop() {
