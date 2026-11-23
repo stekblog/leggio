@@ -54,7 +54,7 @@ body {
   background: radial-gradient(var(--lamp-size) at 50% 0, var(--lamp), transparent 70%) var(--panel-top);
   -webkit-mask-image: linear-gradient(#000 8%, rgba(0, 0, 0, .55) 45%, transparent); mask-image: linear-gradient(#000 8%, rgba(0, 0, 0, .55) 45%, transparent) }
 /* A slow light travels round the panel's border in the field's colours (a rotating gradient seen through a 1px ring: compositor only). */
-#rim { position: fixed; z-index: 31; top: var(--ft); left: var(--fx); right: var(--fx); bottom: var(--fb); border-radius: var(--radius); padding: 1px; overflow: hidden; pointer-events: none; opacity: .8;
+#rim { position: fixed; z-index: 31; top: var(--ft); left: var(--fx); right: var(--fx); bottom: var(--fb); border-radius: var(--radius); padding: 1px; overflow: hidden; pointer-events: none; opacity: .45;
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude }
 #rim i { position: absolute; left: 50%; top: 50%; width: 150vmax; height: 150vmax; margin: -75vmax 0 0 -75vmax;
   background: conic-gradient(transparent 0 8%, var(--f1) 20%, transparent 34%, transparent 50%, var(--f3) 64%, color-mix(in srgb, var(--f3), #fff 40%) 70%, transparent 82%);
@@ -62,7 +62,7 @@ body {
 @keyframes rim { to { transform: rotate(1turn) } }
 .still #rim i { animation-play-state: paused }
 @media (prefers-reduced-motion: reduce) { #rim i { animation: none } }
-.light #rim { opacity: .55 }
+.light #rim { opacity: .3 }
 .light #panel { border-color: rgba(0, 0, 0, .07); box-shadow: 0 24px 60px -16px rgba(30, 40, 80, .22) }
 ::selection { background: color-mix(in srgb, var(--accent) 35%, transparent) }
 ::-webkit-scrollbar { width: 10px; height: 10px }
