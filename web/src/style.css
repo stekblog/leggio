@@ -42,6 +42,9 @@ body {
 #bg { position: fixed; inset: 0; width: 100%; height: 100%; display: block }
 #panel { position: fixed; top: var(--ft); left: var(--fx); right: var(--fx); bottom: var(--fb); overflow-y: auto; overflow-x: hidden; outline: none;
   border-radius: var(--radius); background: var(--bg); border: 1px solid rgba(255, 255, 255, .08); box-shadow: 0 12px 32px -12px rgba(0, 0, 0, .55); transition: background .4s }
+/* Text dissolves softly under the top edge while you scroll (sticky veil, painted once, no per-frame work). */
+#panel::before { content: ''; position: sticky; top: 0; z-index: 20; display: block; height: 64px; margin-bottom: -64px; pointer-events: none;
+  background: linear-gradient(var(--bg) 8%, color-mix(in srgb, var(--bg) 55%, transparent) 45%, transparent) }
 .light #panel { border-color: rgba(0, 0, 0, .07); box-shadow: 0 24px 60px -16px rgba(30, 40, 80, .22) }
 ::selection { background: color-mix(in srgb, var(--accent) 35%, transparent) }
 ::-webkit-scrollbar { width: 10px; height: 10px }
