@@ -84,19 +84,124 @@ addEventListener('mousemove', e => { if (e.clientY > innerHeight - 110) $('#dock
 function sidebar() {
   $('#side').innerHTML = `
     <div class="tabs"><button data-tab="outline" class="sel" type="button">Indice</button><button data-tab="files" type="button">Cartella</button></div>
-    <div id="outline" class="pane"></div><div id="files" class="pane" hidden></div>
-    <div class="side-ft" id="left-min"></div>`
+    <div id="outline" class="pane"></div><div id="files" class="pane" hidden></div>`
+  document.body.insertAdjacentHTML('beforeend', '<div id="tagmenu"></div>')
+  $('#side').addEventListener('contextmenu', tagMenu)
+  addEventListener('click', e => { if (!e.target.closest('#tagmenu')) $('#tagmenu').classList.remove('on') })
+  new ResizeObserver(() => requestAnimationFrame(drawMap)).observe($('#side'))
   $$('#side .tabs button').forEach(t => t.onclick = () => {
     $$('#side .tabs button').forEach(x => x.classList.toggle('sel', x === t))
     $('#outline').hidden = t.dataset.tab !== 'outline'; $('#files').hidden = t.dataset.tab !== 'files'
+    if (t.dataset.tab === 'outline') requestAnimationFrame(drawMap)
   })
 }
+// ---------- Index as a map: one station per heading, arcs between chapters that point at each other ----------
+const TAGS = { fatto: '#6fcf97', 'da rivedere': '#f2c94c', importante: '#f28fad', dubbio: '#7ab8ff' }
+const ARC = ['#f2c94c', '#7ab8ff', '#f28fad', '#b38cff', '#6fcf97']
+const headText = h => h.textContent.replace(/^\d{2}/, '').trim()
+const fileTags = () => (pref('tags', {})[state.path] || {})
+let links = []
+
 function buildOutline() {
-  const hs = $$('#doc h2, #doc h3')
-  $('#outline').innerHTML = hs.length ? '<div class="rail"><i id="rail-fill"></i></div>' + hs.map((h, i) =>
-    `<a href="#${h.id}" data-i="${i}" class="${h.tagName.toLowerCase()}">${esc(h.textContent.replace(/^\d{2}/, ''))}</a>`).join('')
-    : '<p class="empty">Nessun titolo in questo file.</p>'
+  const hs = $$('#doc h2, #doc h3'), tags = fileTags()
+  if (!hs.length) { $('#outline').innerHTML = '<p class="empty">Nessun titolo in questo file.</p>'; return }
+  let n = 0, html_ = '', open = false
+  const tag = h => tags[h.id] ? `<span class="tag" style="--c:${TAGS[tags[h.id]]}">${tags[h.id]}</span>` : ''
+  hs.forEach((h, i) => {
+    const row = `<span class="t">${esc(headText(h))}</span>${tag(h)}`
+    if (h.tagName === 'H2') {
+      if (open) { html_ += '</div>'; open = false }
+      html_ += `<a class="r h2" href="#${h.id}" data-i="${i}"><span class="n">${String(++n).padStart(2, '0')}</span>${row}</a>`
+    } else {
+      if (!open) { html_ += '<div class="grp">'; open = true }
+      html_ += `<a class="r h3" href="#${h.id}" data-i="${i}">${row}</a>`
+    }
+  })
+  if (open) html_ += '</div>'
+  links = findLinks(hs)
+  const legend = links.slice(0, 3).map(l => `<span><i style="background:${l.c}${l.shared ? ';opacity:.7' : ''}"></i>${esc(headText(hs[l.a]))} ${l.shared ? '↔' : '→'} ${esc(headText(hs[l.b]))}</span>`).join('')
+  $('#outline').innerHTML = `
+    <div class="where"><svg viewBox="0 0 38 38"><circle cx="19" cy="19" r="15" class="ring-bg"/><circle cx="19" cy="19" r="15" class="ring" id="o-ring" pathLength="100"/></svg>
+      <div><b id="o-cur"></b><span id="o-sub"></span></div></div>
+    <div class="map"><svg id="o-map"></svg>${html_}</div>
+    ${legend ? `<div class="legend">${legend}</div>` : ''}
+    ${Object.keys(tags).length ? '' : '<p class="hint">Clic destro su un capitolo per dargli un\'etichetta</p>'}`
+  requestAnimationFrame(drawMap)
 }
+
+// Which heading each link lives under; internal "#x" links make solid arcs, two chapters linking the same file a dashed one.
+function findLinks(hs) {
+  const idx = new Map(hs.map((h, i) => [h, i])), out = [], seen = new Set(), shared = new Map()
+  let cur = -1
+  for (const el of $$('#doc h2, #doc h3, #doc a[href], #doc .path')) {
+    if (idx.has(el)) { cur = idx.get(el); continue }
+    if (cur < 0) continue
+    const href = el.getAttribute('href') || '', key = el.dataset.path || (href.startsWith('#') ? '' : href)
+    if (href.startsWith('#')) {
+      const t = document.getElementById(decodeURIComponent(href.slice(1)))
+      const h = t && (idx.has(t) ? t : t.closest('.sec')?.querySelector('h2'))
+      const j = idx.get(h)
+      if (j != null && j !== cur && !seen.has(cur + '>' + j)) { seen.add(cur + '>' + j); out.push({ a: cur, b: j }) }
+    } else if (key) {
+      const set = shared.get(key) || new Set(); set.add(cur); shared.set(key, set)
+    }
+  }
+  for (const set of shared.values()) {
+    const [a, b] = [...set]
+    if (b != null && !seen.has(a + '>' + b)) { seen.add(a + '>' + b); out.push({ a, b, shared: true }) }
+  }
+  return out.slice(0, ARC.length).map((l, i) => ({ ...l, c: ARC[i] }))
+}
+
+function drawMap() {
+  const map = $('#o-map'); if (!map || !map.parentNode.offsetParent) return
+  const box = map.parentNode.getBoundingClientRect(), rows = $$('#outline .r')
+  const y = rows.map(r => { const b = r.getBoundingClientRect(); return b.top - box.top + b.height / 2 })
+  const x = 12, last = y[y.length - 1]
+  map.setAttribute('height', last + 8)
+  let s = `<line x1="${x}" y1="${y[0]}" x2="${x}" y2="${last}" class="m-rail"/><line x1="${x}" y1="${y[0]}" x2="${x}" y2="${y[0]}" class="m-fill" id="o-fill"/>`
+  for (const l of links) {
+    const ya = y[l.a], yb = y[l.b], w = 6 + Math.min(10, Math.abs(yb - ya) / 14)
+    s += `<path d="M${x} ${ya} C ${x + w * 1.6} ${ya}, ${x + w * 1.6} ${yb}, ${x} ${yb}" stroke="${l.c}" class="m-arc${l.shared ? ' dash' : ''}"/>`
+  }
+  s += rows.map((r, i) => `<circle cx="${x}" cy="${y[i]}" r="${r.classList.contains('h3') ? 2.5 : 4}" class="st" data-i="${i}"/>`).join('')
+  map.innerHTML = s
+  map.ys = y
+  onScroll()
+}
+
+function updateOutline(k, p) {
+  const rows = $$('#outline .r'); if (!rows.length) return
+  rows.forEach((a, i) => { a.classList.toggle('on', i === k); a.classList.toggle('read', i < k) })
+  $$('#o-map .st').forEach((c, i) => { c.classList.toggle('on', i === k); c.classList.toggle('read', i < k); c.setAttribute('r', i === k ? 5 : rows[i].classList.contains('h3') ? 2.5 : 4) })
+  const ys = $('#o-map')?.ys; if (ys) $('#o-fill')?.setAttribute('y2', ys[k])
+  const h2s = $$('#outline .r.h2'), cur = rows[k], chap = cur.classList.contains('h2') ? cur : cur.parentNode.previousElementSibling
+  const ci = h2s.indexOf(chap) + 1
+  const left = Math.round(state.words * (1 - p) / 220)
+  $('#o-cur').textContent = cur.querySelector('.t').textContent
+  $('#o-sub').textContent = [ci && `capitolo ${ci} di ${h2s.length}`, p > .985 ? 'finito' : `ancora ${Math.max(1, left)} min`].filter(Boolean).join(' · ')
+  $('#o-ring').style.strokeDasharray = `${Math.max(1, p * 100)} 100`
+}
+
+// Right click on a chapter: pick a label (saved per file, the .md is never touched).
+function tagMenu(e) {
+  const r = e.target.closest('#outline .r'); if (!r) return
+  e.preventDefault()
+  const id = r.getAttribute('href').slice(1), now = fileTags()[id]
+  const m = $('#tagmenu')
+  m.innerHTML = Object.entries(TAGS).map(([k, c]) => `<button data-tag="${k}" class="${k === now ? 'sel' : ''}"><i style="background:${c}"></i>${k}</button>`).join('') +
+    (now ? '<button data-tag="">Togli etichetta</button>' : '')
+  m.style.left = Math.min(e.clientX, innerWidth - 190) + 'px'; m.style.top = Math.min(e.clientY, innerHeight - 200) + 'px'
+  m.classList.add('on')
+  m.onclick = ev => {
+    const b = ev.target.closest('[data-tag]'); if (!b) return
+    const all = { ...pref('tags', {}) }, mine = { ...(all[state.path] || {}) }
+    if (b.dataset.tag) mine[id] = b.dataset.tag; else delete mine[id]
+    all[state.path] = mine; setPref('tags', all)
+    m.classList.remove('on'); buildOutline()
+  }
+}
+
 async function loadFiles() {
   const files = await native('folder') || []
   const ago = ms => { const m = (Date.now() - ms) / 60000; return m < 60 ? Math.max(1, Math.round(m)) + ' min' : m < 1440 ? Math.round(m / 60) + ' h' : Math.round(m / 1440) + ' g' }
@@ -114,10 +219,8 @@ function onScroll() {
   const hs = $$('#doc h2, #doc h3')
   let k = 0
   hs.forEach((h, i) => { if (h.getBoundingClientRect().top < innerHeight * .3) k = i })
-  $$('#outline a').forEach((a, i) => { a.classList.toggle('on', i === k); a.classList.toggle('read', i < k) })
-  const fill = $('#rail-fill'); if (fill) fill.style.height = (p * 100) + '%'
+  updateOutline(k, p)
   const left = Math.round(state.words * (1 - p) / 220)
-  $('#left-min').textContent = p > .985 ? 'Finito' : left < 1 ? 'Meno di un minuto' : `Ancora ${left} min`
   $('#d-left').textContent = p > .985 ? '✓ finito' : left >= 1 ? `${left} min` : ''
   dockVisibility()
   if (html.classList.contains('focus')) markCurrent()
