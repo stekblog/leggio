@@ -1,8 +1,10 @@
 /* A dark (or white) reading panel floating on a slow colour field, like Raycast's site. The Mac decides dark or light. */
 :root {
-  --bg: #0c0d10; --surface: #14151a; --raised: #1b1c21;
+  /* every panel colour comes from --base, the backdrop the reader picked */
+  --base: #0c0d10; --bg: var(--base);
+  --surface: color-mix(in srgb, var(--base), #fff 3.5%); --raised: color-mix(in srgb, var(--base), #fff 6.5%);
   --text: #f7f8f8; --body: #c9cdd3; --muted: #8a8f98;
-  --line: #212228; --line-strong: #2f3037;
+  --line: color-mix(in srgb, var(--base), #fff 8%); --line-strong: color-mix(in srgb, var(--base), #fff 14%);
   --accent: #9d9bf7;
   --sans: -apple-system, 'SF Pro Text', system-ui, sans-serif;
   --display: -apple-system, 'SF Pro Display', system-ui, sans-serif;
@@ -17,9 +19,10 @@
   --note: #6e9bff; --tip: #4cc9b0; --important: #b38cff; --warning: #f5b544; --caution: #ff6b6b;
 }
 html.light {
-  --bg: #fcfcfd; --surface: #f3f4f7; --raised: #ffffff;
+  --base: #fcfcfd;
+  --surface: color-mix(in srgb, var(--base), #1d2440 4%); --raised: #ffffff;
   --text: #1d1d1f; --body: #3a3a3c; --muted: #6e6e73;
-  --line: #e9eaef; --line-strong: #d9dbe1;
+  --line: color-mix(in srgb, var(--base), #1d2440 8%); --line-strong: color-mix(in srgb, var(--base), #1d2440 14%);
   --shadow: 0 24px 60px -28px rgba(0, 0, 0, .28);
   --k: #9b2393; --s: #c41a16; --n: #1c00cf; --c: #5d6c79; --t: #0b4f79; --f: #326d74;
   --note: #2f63c8; --tip: #1f8a70; --important: #7444c4; --warning: #a8670d; --caution: #c2392f;
@@ -28,7 +31,7 @@ html.side { --sw: 250px }
 @media (max-width: 1020px) { html.side { --sw: 0px } }
 
 * { box-sizing: border-box }
-html { background: #07080b; color-scheme: dark }
+html { background: color-mix(in srgb, var(--base), #000 50%); color-scheme: dark }
 html.light { background: #eef0f5; color-scheme: light }
 body {
   margin: 0; height: 100vh; overflow: hidden; color: var(--body);
@@ -283,6 +286,12 @@ th[data-dir=desc]::after { content: ' ↓' }
 .seg button.sel { background: var(--line-strong); color: var(--text) }
 .light .seg button.sel { background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, .12) }
 .seg span { flex: 1; text-align: center; font-variant-numeric: tabular-nums }
+.swatches { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px }
+.swatches button { display: grid; gap: 6px; justify-items: center; padding: 6px 4px 7px; border: 0; border-radius: 10px; background: none; cursor: pointer; color: var(--muted); font: 500 11.5px/1 var(--sans) }
+.swatches button:hover { color: var(--text); background: var(--surface) }
+.swatches button.sel { color: var(--text); background: var(--surface) }
+.swatches b { width: 100%; height: 34px; border-radius: 8px; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .12) }
+.swatches button.sel b { box-shadow: 0 0 0 2px var(--bg), 0 0 0 3.5px var(--text) }
 .toggle { display: flex; align-items: center; justify-content: space-between; width: 100%; margin-top: 16px; padding: 12px 2px 2px; border: 0; border-top: 1px solid var(--line); background: none; cursor: pointer }
 .toggle i { width: 34px; height: 20px; border-radius: 99px; background: var(--line-strong); position: relative; transition: background .25s }
 .toggle i::after { content: ''; position: absolute; left: 2px; top: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: transform .3s var(--ease); box-shadow: 0 1px 3px rgba(0, 0, 0, .3) }

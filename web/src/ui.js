@@ -1,6 +1,6 @@
 // Everything you click or press: dock, sidebar, ⌘K palette, popovers, reading tools.
 import { createElement, PanelLeft, Search, Type, Focus, AudioLines, ArrowLeft, ArrowRight, SquarePen, Minus, Plus, FileText, Hash, Sparkles, CornerDownLeft } from 'lucide'
-import { state, pref, setPref, native, esc, md, refreshLook, setMode, scroller } from './main.js'
+import { state, pref, setPref, native, esc, md, refreshLook, setMode, scroller, BACKDROPS } from './main.js'
 
 const $ = s => document.querySelector(s)
 const $$ = s => [...document.querySelectorAll(s)]
@@ -27,6 +27,7 @@ export function initUI() {
     $$('#pop-look [data-mode]').forEach(b => b.classList.toggle('sel', b.dataset.mode === pref('mode', 'auto')))
     $$('#pop-look [data-wide]').forEach(b => b.classList.toggle('sel', (b.dataset.wide === '1') === pref('wide', false)))
     $('#motion').classList.toggle('on', pref('motion', true))
+    $$('#pop-look [data-bd]').forEach(b => b.classList.toggle('sel', b.dataset.bd === pref('backdrop', 'notte')))
   }
   ui.cmd = name => COMMANDS[name]?.run()
 }
@@ -178,7 +179,14 @@ function paintPal() {
 
 // ---------- Look popover: light/dark, size, line width, moving cover ----------
 function popovers() {
+  // each swatch: the panel colour in the middle, the field's colours around it
+  const swatch = ([k, b]) => {
+    const f = b.field || [getComputedStyle(document.documentElement).getPropertyValue('--accent') || '#9d9bf7', '#4f46e5', '#a21caf']
+    return `<button data-bd="${k}" type="button"><b style="background:linear-gradient(135deg,${f[0]},${f[1]} 55%,${f[2]})"><i style="display:block;margin:7px;height:20px;border-radius:5px;background:${b.dark}"></i></b>${b.name}</button>`
+  }
   $('#pop-look').innerHTML = `
+    <div class="pop-h">Sfondo</div>
+    <div class="swatches">${Object.entries(BACKDROPS).map(swatch).join('')}</div>
     <div class="pop-h">Aspetto</div>
     <div class="seg three"><button data-mode="auto" type="button">Come il Mac</button><button data-mode="dark" type="button">Scuro</button><button data-mode="light" type="button">Chiaro</button></div>
     <div class="pop-h">Dimensione del testo</div>
@@ -187,8 +195,9 @@ function popovers() {
     <div class="seg two"><button data-wide="0" type="button">Comode</button><button data-wide="1" type="button">Larghe</button></div>
     <button id="motion" class="toggle" data-cmd="motion" type="button"><span>Sfondo in movimento</span><i></i></button>`
   $('#pop-look').addEventListener('click', async e => {
-    const m = e.target.closest('[data-mode]'), s = e.target.closest('[data-size]'), w = e.target.closest('[data-wide]')
+    const m = e.target.closest('[data-mode]'), s = e.target.closest('[data-size]'), w = e.target.closest('[data-wide]'), bd = e.target.closest('[data-bd]')
     if (m) setMode(m.dataset.mode)
+    if (bd) { setPref('backdrop', bd.dataset.bd); refreshLook() }
     if (s) { const z = await native('zoom', { step: +s.dataset.size }); if (z) $('#size-lbl').textContent = Math.round(z * 100) + '%' }
     if (w) { setPref('wide', w.dataset.wide === '1'); refreshLook() }
     ui.themeChanged()

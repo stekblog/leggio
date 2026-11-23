@@ -37,15 +37,28 @@ const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t)
 const dark = matchMedia('(prefers-color-scheme: dark)')
 export const isDark = () => dark.matches
 
-// Background behind the reading panel: the document's accent on the left, indigo on the right, magenta low.
-export function applyLook(context) {
-  const r = document.documentElement, light = !dark.matches
+// Backgrounds the reader can pick: the panel's tint (dark / light) and the three colours of the field behind it.
+// 'notte' keeps the document's accent in the field; the others use their own colours.
+export const BACKDROPS = {
+  notte: { name: 'Notte', dark: '#0c0d10', light: '#fcfcfd', field: null },
+  grafite: { name: 'Grafite', dark: '#1c1d21', light: '#f6f6f4', field: ['#8b93a3', '#3d4350', '#a8957f'] },
+  oceano: { name: 'Oceano', dark: '#0f1828', light: '#f4f8fd', field: ['#1fb5c9', '#2d4fd6', '#6a3fd1'] },
+  bosco: { name: 'Bosco', dark: '#0f1d19', light: '#f4faf6', field: ['#2fbf8a', '#0f6e6a', '#b8c94a'] },
+  prugna: { name: 'Prugna', dark: '#1b1324', light: '#fbf7fd', field: ['#c04fd6', '#5b3fd9', '#f0607a'] },
+  tramonto: { name: 'Tramonto', dark: '#1f1613', light: '#fdf8f4', field: ['#ff8a3d', '#e0457b', '#7a3fd1'] },
+}
+
+export function applyLook(context, backdrop = 'notte') {
+  const r = document.documentElement, light = !dark.matches, b = BACKDROPS[backdrop] || BACKDROPS.notte
   r.classList.toggle('light', light)
   r.style.setProperty('--accent', ACCENTS[context])
-  const a = hex(ACCENTS[context]), indigo = hex('#4f46e5'), magenta = hex('#a21caf')
+  r.style.setProperty('--base', light ? b.light : b.dark)
+  const a = hex(ACCENTS[context])
+  const [c1, c2, c3] = (b.field || [ACCENTS[context], '#4f46e5', '#a21caf']).map(hex)
+  const base = hex(light ? b.light : b.dark)
   fluid.target = light
-    ? [hex('#eef0f5'), mix([1, 1, 1], a, .38), mix([1, 1, 1], indigo, .25), mix([1, 1, 1], magenta, .18)]
-    : [hex('#0a0b12'), a, mix(indigo, [1, 1, 1], .08), magenta]
+    ? [mix(base, [.85, .87, .92], .5), mix([1, 1, 1], c1, .38), mix([1, 1, 1], c2, .25), mix([1, 1, 1], c3, .18)]
+    : [mix(base, [0, 0, 0], .45), c1, b.field ? c2 : mix(c2, [1, 1, 1], .08), c3]
 }
 export const onSchemeChange = fn => dark.addEventListener('change', fn)
 
