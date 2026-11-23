@@ -257,6 +257,11 @@ th[data-dir=desc]::after { content: ' ↓' }
 .tabs button.sel { background: var(--line-strong); color: var(--text); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .08), 0 2px 6px -2px rgba(0, 0, 0, .6) }
 .light .tabs button.sel { background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, .12) }
 .light .tabs { background: rgba(29, 36, 64, .07); box-shadow: inset 0 1px 2px rgba(0, 0, 0, .08) }
+/* Light gap between the cluster (index) and the centre screen, like ambient light between two dashboard pieces. */
+#side::after { content: ''; position: absolute; top: 8%; bottom: 8%; right: -1px; width: 1px; pointer-events: none;
+  background: linear-gradient(transparent, var(--accent) 30%, var(--accent) 70%, transparent);
+  box-shadow: 0 0 12px 1px color-mix(in srgb, var(--accent) 45%, transparent), 0 0 40px 4px color-mix(in srgb, var(--accent) 14%, transparent) }
+.light #side::after { opacity: .5 }
 .light #side { border-right-color: var(--line); box-shadow: inset -14px 0 24px -18px rgba(30, 40, 80, .18) }
 .light #outline .r.on { background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, .08), 0 4px 10px -6px rgba(30, 40, 80, .2) }
 .light #dock { border-color: rgba(0, 0, 0, .08); box-shadow: inset 0 1px 0 #fff, 0 20px 44px -14px rgba(30, 40, 80, .3) }
