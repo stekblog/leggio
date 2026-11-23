@@ -1,6 +1,6 @@
 // Look: black (Linear) or white (Apple) following the Mac, one small accent picked from the text, and a dark moving cover.
 
-const ACCENTS = {
+export const ACCENTS = {
   elettronica: '#4cc9b0', soldi: '#e5b454', musica: '#f0806a', codice: '#7b93ff',
   sicurezza: '#ff6b6b', corpo: '#a3d65c', viaggi: '#ff9f45', appunti: '#9d9bf7',
 }
@@ -59,11 +59,11 @@ export const BACKDROPS = {
 }
 export const fieldColors = b => b.field
 
-export function applyLook(context, theme = 'grafite', backdrop = 'grafite') {
+export function applyLook(context, theme = 'grafite', backdrop = 'grafite', accent = '') {
   const r = document.documentElement, t = THEMES[theme] || THEMES.grafite, b = BACKDROPS[backdrop] || BACKDROPS.grafite
   const light = !!t.light
   r.classList.toggle('light', light)
-  r.style.setProperty('--accent', ACCENTS[context])
+  r.style.setProperty('--accent', accent || ACCENTS[context])
   r.style.setProperty('--base', t.base)
   const [c1, c2, c3] = b.field.map(hex)
   const base = hex(t.base)
@@ -109,6 +109,9 @@ gl_FragColor=vec4(col,1.);}`
     requestAnimationFrame(loop)
     if ((odd = !odd)) return // ~30 fps is plenty for something this slow
     fluid.cur ||= fluid.target.map(c => c.slice())
+    const still = fluid.cur.every((c, i) => c.every((v, j) => Math.abs(v - fluid.target[i][j]) < .002))
+    if (!fluid.on && still && fluid.drawn) return // motion off and colours settled: nothing to redraw
+    fluid.drawn = true
     fluid.cur = fluid.cur.map((c, i) => mix(c, fluid.target[i], .06))
     ;['c0', 'c1', 'c2', 'c3'].forEach((k, i) => g.uniform3fv(U(k), fluid.cur[i]))
     g.uniform1f(U('t'), fluid.on ? (performance.now() - t0) / 1000 : 40)

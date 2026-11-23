@@ -51,7 +51,8 @@ button { font: inherit; color: inherit }
 
 
 /* ====================== Page ====================== */
-.page { padding: 72px 0 150px var(--sw); display: grid; grid-template-columns: 1fr min(var(--measure), calc(100% - 112px)) 1fr; transition: padding-left .45s var(--ease) }
+.page { padding: 72px 0 150px var(--sw); display: grid; grid-template-columns: 1fr min(var(--measure), calc(100% - 112px)) 1fr; }
+.page.slide { transition: transform .5s var(--ease) }
 .head, #doc { grid-column: 2; min-width: 0 }
 
 #crumb { font: 500 12.5px/1.4 var(--sans); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
@@ -240,17 +241,17 @@ th[data-dir=desc]::after { content: ' ↓' }
 #outline .where svg { width: 34px; height: 34px; flex: none; transform: rotate(-90deg) }
 #outline .where circle { fill: none; stroke-width: 3 }
 #outline .ring-bg { stroke: var(--line-strong) }
-#outline .ring { stroke: var(--accent); stroke-linecap: round; stroke-dasharray: 1 100; transition: stroke-dasharray .3s }
+#outline .ring { stroke: var(--accent); stroke-linecap: round; stroke-dasharray: 1 100 }
 #outline .where div { min-width: 0 }
 #outline .where b { display: block; color: var(--text); font-size: 14px; font-weight: 600; letter-spacing: -.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
 #outline .where span { display: block; font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
-#outline .map { position: relative; padding-left: 30px }
-#o-map { position: absolute; left: 0; top: 0; width: 30px; overflow: visible }
-#o-map .m-rail { stroke: var(--line-strong) }
-#o-map .m-fill { stroke: var(--accent); stroke-width: 2; transition: all .25s }
-#o-map .st { fill: var(--bg); stroke: var(--line-strong); stroke-width: 1.5; transition: r .25s var(--ease) }
-#o-map .st.read { fill: var(--muted); stroke: var(--muted) }
-#o-map .st.on { fill: var(--bg); stroke: var(--accent); stroke-width: 2.5 }
+#outline .map { position: relative; padding-left: 22px }
+#o-map { position: absolute; left: 0; top: 0; width: 22px; overflow: visible }
+#o-map .m-rail { stroke: var(--line) }
+#o-map .m-fill { stroke: var(--accent); stroke-width: 1.5; opacity: .8 }
+#o-map .st { fill: var(--bg); stroke: var(--line-strong); stroke-width: 1.25; transition: r .3s var(--ease), fill .3s, stroke .3s }
+#o-map .st.read { fill: var(--line-strong); stroke: var(--line-strong) }
+#o-map .st.on { fill: var(--bg); stroke: var(--accent); stroke-width: 2 }
 #outline .r { position: relative; display: flex; align-items: center; gap: 10px; border-radius: 7px; color: var(--muted); text-decoration: none; white-space: nowrap; transition: color .2s, background .2s }
 #outline .r .t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis }
 #outline .r.h2 { height: 31px; padding: 0 8px; font-size: 13px; font-weight: 500 }
@@ -261,7 +262,7 @@ th[data-dir=desc]::after { content: ' ↓' }
 #outline .r.on { color: var(--text); background: var(--surface) }
 #outline .r.on .n { color: var(--accent) }
 #outline .r:hover { color: var(--text) }
-#outline .grp { margin: 0 0 4px 34px; padding-left: 10px; border-left: 1px solid var(--line-strong) }
+#outline .grp { margin: 0 0 4px 34px; transition: border-color .3s; padding-left: 10px; border-left: 1px solid var(--line-strong) }
 #outline .grp:has(.on) { border-color: var(--accent) }
 #outline .r.h2:has(+ .grp .on) .n { color: var(--accent) }
 #outline .tag { font-size: 10.5px; font-weight: 500; padding: 2px 6px; border-radius: 5px; flex: none; color: var(--c); background: color-mix(in srgb, var(--c) 14%, transparent) }
@@ -305,6 +306,14 @@ th[data-dir=desc]::after { content: ' ↓' }
 .pop.on { opacity: 1; transform: none; pointer-events: auto }
 .pop-h { font-size: 12px; font-weight: 500; color: var(--muted); margin: 4px 2px 8px }
 .pop-h:not(:first-child) { margin-top: 16px }
+.dots { display: flex; align-items: center; gap: 6px; padding: 2px 0 4px }
+.dots button, .dots label { position: relative; width: 20px; height: 20px; border-radius: 50%; border: 0; flex: none; padding: 0; cursor: pointer; background: var(--c); transition: transform .2s var(--ease) }
+.dots button:hover, .dots label:hover { transform: scale(1.12) }
+.dots button[data-acc=""] { width: auto; padding: 0 9px; border-radius: 11px; background: var(--surface); color: var(--muted); font: 500 11.5px var(--sans) }
+.dots label { background: var(--c, conic-gradient(#ff6b6b, #e5b454, #a3d65c, #4cc9b0, #7b93ff, #9d9bf7, #f28fad, #ff6b6b)) }
+.dots input { position: absolute; inset: 0; opacity: 0; cursor: pointer }
+.dots .sel { box-shadow: 0 0 0 2px var(--bg), 0 0 0 3.5px var(--text) }
+.dots button[data-acc=""].sel { box-shadow: none; background: var(--line-strong); color: var(--text) }
 .seg { display: flex; align-items: center; gap: 3px; padding: 3px; border-radius: 10px; background: var(--surface) }
 .seg button { flex: 1; display: grid; place-items: center; border: 0; background: none; padding: 7px 4px; border-radius: 8px; cursor: pointer; color: var(--muted); font-weight: 500; white-space: nowrap }
 .seg button:hover { color: var(--text) }

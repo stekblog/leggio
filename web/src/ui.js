@@ -27,6 +27,11 @@ export function initUI() {
     $$('#pop-look [data-theme]').forEach(b => b.classList.toggle('sel', b.dataset.theme === pref('theme', 'grafite')))
     $$('#pop-look [data-wide]').forEach(b => b.classList.toggle('sel', (b.dataset.wide === '1') === pref('wide', true)))
     $('#motion').classList.toggle('on', pref('motion', true))
+    const acc = pref('accent', ''), known = $$('#pop-look [data-acc]').some(b => b.dataset.acc === acc)
+    $$('#pop-look [data-acc]').forEach(b => b.classList.toggle('sel', b.dataset.acc === acc))
+    $('#pop-look .dots label').classList.toggle('sel', !known)
+    $('#pop-look .dots label').style.setProperty('--c', known ? '' : acc)
+    if (acc) $('#acc-pick').value = acc
     $$('#pop-look [data-bd]').forEach(b => b.classList.toggle('sel', b.dataset.bd === pref('backdrop', 'grafite')))
   }
   ui.cmd = name => COMMANDS[name]?.run()
@@ -38,7 +43,10 @@ const COMMANDS = {
   sidebar: { label: 'Mostra o nascondi la barra laterale', key: '⌘B', run: () => {
     // Narrow window: the sidebar floats over the text and closes on its own, the saved choice stays.
     if (innerWidth <= 1020) return html.classList.toggle('peek')
+    const page = $('.page'), x0 = $('.head').getBoundingClientRect().left
     setPref('sidebar', !pref('sidebar', true)); html.classList.toggle('side', pref('sidebar', true))
+    page.classList.remove('slide'); page.style.transform = `translateX(${x0 - $('.head').getBoundingClientRect().left}px)`
+    page.offsetWidth; page.classList.add('slide'); page.style.transform = ''
   } },
   look: { label: 'Aspetto e dimensione del testo', run: () => togglePop('look') },
   focus: { label: 'Modalità concentrazione', key: '⌘⇧F', run: () => { html.classList.toggle('focus'); $('#d-focus').classList.toggle('on', html.classList.contains('focus')); onScroll() } },
@@ -52,7 +60,7 @@ const COMMANDS = {
   reveal: { label: 'Mostra nel Finder', key: '⌘⇧R', run: () => native('reveal') },
   back: { label: 'Indietro', key: '⌘[', run: () => native('back') },
   forward: { label: 'Avanti', key: '⌘]', run: () => native('forward') },
-  top: { label: "Torna all'inizio", run: () => scroller.scrollTo({ top: 0, behavior: 'smooth' }) },
+  top: { label: "Torna all'inizio", run: () => glide(0) },
   find: { label: 'Cerca nella pagina', key: '⌘F', run: () => openFind() },
   print: { label: 'Stampa o salva in PDF', key: '⌘P', run: () => native('print') },
   foldAll: { label: 'Chiudi tutte le sezioni', run: () => $$('.sec').forEach(s => s.classList.add('folded')) },
@@ -121,33 +129,45 @@ function buildOutline() {
       <div><b id="o-cur"></b><span id="o-sub"></span></div></div>
     <div class="map"><svg id="o-map"></svg>${html_}</div>
     ${Object.keys(tags).length ? '' : '<p class="hint">Clic destro su un capitolo per dargli un\'etichetta</p>'}`
+  heads = hs; lastK = -1; countWords()
   requestAnimationFrame(drawMap)
+}
+// Words left from each heading to the end, counted on the rendered text (what you actually read).
+let heads = [], wordsFrom = [], total = 0, lastK = -1
+function countWords() {
+  const r = document.createRange(), n = s => (s.match(/\S+/g) || []).length
+  r.selectNodeContents(doc); total = n(r.toString())
+  wordsFrom = heads.map(h => { r.setStartBefore(h); return n(r.toString()) })
 }
 
 function drawMap() {
   const map = $('#o-map'); if (!map || !map.parentNode.offsetParent) return
   const box = map.parentNode.getBoundingClientRect(), rows = $$('#outline .r')
   const y = rows.map(r => { const b = r.getBoundingClientRect(); return b.top - box.top + b.height / 2 })
-  const x = 12, last = y[y.length - 1]
+  const x = 8, last = y[y.length - 1]
   map.setAttribute('height', last + 8)
   let s = `<line x1="${x}" y1="${y[0]}" x2="${x}" y2="${last}" class="m-rail"/><line x1="${x}" y1="${y[0]}" x2="${x}" y2="${y[0]}" class="m-fill" id="o-fill"/>`
-  s += rows.map((r, i) => `<circle cx="${x}" cy="${y[i]}" r="${r.classList.contains('h3') ? 2.5 : 4}" class="st" data-i="${i}"/>`).join('')
+  s += rows.map((r, i) => `<circle cx="${x}" cy="${y[i]}" r="${r.classList.contains('h3') ? 1.75 : 3}" class="st" data-i="${i}"/>`).join('')
   map.innerHTML = s
-  map.ys = y
+  map.ys = y; lastK = -1
   onScroll()
 }
 
-function updateOutline(k, p) {
+function updateOutline(k, f, left, done, ahead) {
   const rows = $$('#outline .r'); if (!rows.length) return
-  rows.forEach((a, i) => { a.classList.toggle('on', i === k); a.classList.toggle('read', i < k) })
-  $$('#o-map .st').forEach((c, i) => { c.classList.toggle('on', i === k); c.classList.toggle('read', i < k); c.setAttribute('r', i === k ? 5 : rows[i].classList.contains('h3') ? 2.5 : 4) })
-  const ys = $('#o-map')?.ys; if (ys) $('#o-fill')?.setAttribute('y2', ys[k])
-  const h2s = $$('#outline .r.h2'), cur = rows[k], chap = cur.classList.contains('h2') ? cur : cur.parentNode.previousElementSibling
-  const ci = h2s.indexOf(chap) + 1
-  const left = Math.round(state.words * (1 - p) / 220)
-  $('#o-cur').textContent = cur.querySelector('.t').textContent
-  $('#o-sub').textContent = [ci && `capitolo ${ci} di ${h2s.length}`, p > .985 ? 'finito' : `ancora ${Math.max(1, left)} min`].filter(Boolean).join(' · ')
-  $('#o-ring').style.strokeDasharray = `${Math.max(1, p * 100)} 100`
+  if (k !== lastK) {
+    lastK = k
+    rows.forEach((a, i) => { a.classList.toggle('on', i === k); a.classList.toggle('read', i < k) })
+    $$('#o-map .st').forEach((c, i) => { c.classList.toggle('on', i === k); c.classList.toggle('read', i < k); c.setAttribute('r', i === k ? 3.5 : rows[i].classList.contains('h3') ? 1.75 : 3) })
+    const h2s = $$('#outline .r.h2'), cur = rows[k], chap = cur.classList.contains('h2') ? cur : cur.parentNode.previousElementSibling
+    $('#o-cur').textContent = cur.querySelector('.t').textContent
+    $('#o-cur').dataset.ch = h2s.indexOf(chap) + 1 ? `capitolo ${h2s.indexOf(chap) + 1} di ${h2s.length}` : ''
+  }
+  // the fill glides between stations as you read, instead of jumping from one to the next
+  const ys = $('#o-map')?.ys; if (ys) $('#o-fill')?.setAttribute('y2', ys[k] + (ys[k + 1] != null ? f * (ys[k + 1] - ys[k]) : 0))
+  const sub = [$('#o-cur').dataset.ch, done ? 'finito' : `${left} min alla fine`].filter(Boolean).join(' · ')
+  if ($('#o-sub').textContent !== sub) $('#o-sub').textContent = sub
+  $('#o-ring').style.strokeDasharray = `${done ? 100 : Math.max(1, total ? 100 - ahead / total * 100 : 0)} 100`
 }
 
 // Right click on a chapter: pick a label (saved per file, the .md is never touched).
@@ -179,20 +199,44 @@ async function loadFiles() {
 }
 
 // ---------- Scroll: progress, outline, time left, saved position, focus ----------
-let saveT
-function onScroll() {
-  const max = scroller.scrollHeight - scroller.clientHeight
-  const p = max > 0 ? Math.min(1, scroller.scrollTop / max) : 1
-  const hs = $$('#doc h2, #doc h3')
+// All the work happens once per frame, reading positions first and writing after (no layout thrash).
+let saveT, ticking = false
+function onScroll() { if (!ticking) { ticking = true; requestAnimationFrame(frame) } }
+function frame() {
+  ticking = false
+  const line = innerHeight * .3, tops = heads.map(h => h.getBoundingClientRect().top)
+  const end = doc.getBoundingClientRect().bottom
+  const done = scroller.scrollTop >= scroller.scrollHeight - scroller.clientHeight - 4
   let k = 0
-  hs.forEach((h, i) => { if (h.getBoundingClientRect().top < innerHeight * .3) k = i })
-  updateOutline(k, p)
-  const left = Math.round(state.words * (1 - p) / 220)
-  $('#d-left').textContent = p > .985 ? '✓ finito' : left >= 1 ? `${left} min` : ''
+  tops.forEach((t, i) => { if (t < line) k = i })
+  const next = tops[k + 1] ?? end, f = tops.length && tops[k] < line ? Math.min(1, Math.max(0, (line - tops[k]) / (next - tops[k] || 1))) : 0
+  // words still ahead: those from the next heading on, plus the unread part of this section
+  const ahead = !tops.length || tops[0] >= line ? total : wordsFrom[k] - f * (wordsFrom[k] - (wordsFrom[k + 1] ?? 0))
+  const left = Math.max(1, Math.ceil(ahead / 200)) // ~200 words a minute, a calm reading pace
+  updateOutline(k, f, left, done, ahead)
+  $('#d-left').textContent = done ? '✓ finito' : `${left} min`
   dockVisibility()
   if (html.classList.contains('focus')) markCurrent()
   clearTimeout(saveT); saveT = setTimeout(() => native('scroll', { y: scroller.scrollTop }), 400)
 }
+
+// Programmatic scrolls ease in and out like a camera move; a wheel or trackpad touch takes over at once.
+let glideRaf = 0
+function glide(top) {
+  cancelAnimationFrame(glideRaf)
+  const from = scroller.scrollTop, to = Math.max(0, Math.min(top, scroller.scrollHeight - scroller.clientHeight)), d = to - from
+  if (Math.abs(d) < 2) return
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) { scroller.scrollTop = to; return }
+  const dur = Math.min(1100, 380 + Math.sqrt(Math.abs(d)) * 9)
+  let t0 // first frame's own clock, so the move starts exactly when it can be drawn
+  const ease = t => t < .5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2
+  const step = now => { t0 ??= now; const t = Math.min(1, (now - t0) / dur); scroller.scrollTop = from + d * ease(t); if (t < 1) glideRaf = requestAnimationFrame(step) }
+  glideRaf = requestAnimationFrame(step)
+}
+const glideTo = el => glide(scroller.scrollTop + el.getBoundingClientRect().top - scroller.getBoundingClientRect().top - 40)
+addEventListener('wheel', () => cancelAnimationFrame(glideRaf), { passive: true })
+addEventListener('keydown', () => cancelAnimationFrame(glideRaf))
+
 function markCurrent() {
   const line = innerHeight * .42
   let best = null
@@ -220,7 +264,7 @@ const fold = s => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
 function fillPalette(q) {
   const f = fold(q.trim())
   const match = s => !f || fold(s).includes(f)
-  const heads = $$('#doc h2, #doc h3').map(h => ({ group: 'Sezioni', icon: Hash, label: h.textContent.replace(/^\d{2}/, ''), go: () => h.scrollIntoView({ behavior: 'smooth', block: 'start' }) }))
+  const heads = $$('#doc h2, #doc h3').map(h => ({ group: 'Sezioni', icon: Hash, label: h.textContent.replace(/^\d{2}/, ''), go: () => glideTo(h) }))
   const files = (state.files || []).filter(x => !x.current).map(x => ({ group: 'File nella cartella', icon: FileText, label: x.name, go: () => native('open', { path: x.path }) }))
   const acts = Object.entries(COMMANDS).filter(([k]) => !['palette', 'find'].includes(k)).map(([k, c]) => ({ group: 'Azioni', icon: Sparkles, label: c.label, hint: c.key, go: () => setTimeout(() => c.run(), 30) }))
   palItems = [...heads, ...files, ...acts].filter(x => match(x.label))
@@ -256,6 +300,8 @@ function popovers() {
   $('#pop-look').innerHTML = `
     <div class="pop-h">Tema</div>
     <div class="swatches four">${Object.entries(THEMES).map(themeSw).join('')}</div>
+    <div class="pop-h">Colore</div>
+    <div class="dots"><button data-acc="" type="button" title="Quello scelto dal testo">Auto</button>${['#4cc9b0', '#7b93ff', '#9d9bf7', '#f0806a', '#e5b454', '#a3d65c'].map(c => `<button data-acc="${c}" type="button" style="--c:${c}"></button>`).join('')}<label title="Un colore qualsiasi"><input type="color" id="acc-pick"></label></div>
     <div class="pop-h">Sfondo intorno</div>
     <div class="swatches">${Object.entries(BACKDROPS).map(fieldSw).join('')}</div>
     <div class="pop-h">Dimensione del testo</div>
@@ -263,7 +309,10 @@ function popovers() {
     <div class="pop-h">Righe</div>
     <div class="seg two"><button data-wide="0" type="button">Comode</button><button data-wide="1" type="button">Larghe</button></div>
     <button id="motion" class="toggle" data-cmd="motion" type="button"><span>Sfondo in movimento</span><i></i></button>`
+  $('#acc-pick').addEventListener('input', e => { setPref('accent', e.target.value); refreshLook(); ui.themeChanged() })
   $('#pop-look').addEventListener('click', async e => {
+    const ac = e.target.closest('[data-acc]')
+    if (ac) { setPref('accent', ac.dataset.acc); refreshLook() }
     const m = e.target.closest('[data-theme]'), s = e.target.closest('[data-size]'), w = e.target.closest('[data-wide]'), bd = e.target.closest('[data-bd]')
     if (m) setTheme(m.dataset.theme)
     if (bd) { setPref('backdrop', bd.dataset.bd); refreshLook() }
@@ -308,7 +357,7 @@ function startSpeaking() {
     if (!speaking || i >= blocks.length) return stopSpeaking()
     const b = blocks[i++]
     b.classList.add('speaking')
-    b.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    glide(scroller.scrollTop + b.getBoundingClientRect().top - innerHeight / 2 + b.offsetHeight / 2)
     const u = new SpeechSynthesisUtterance(b.innerText.replace(/\s+/g, ' '))
     if (voice) { u.voice = voice; u.lang = voice.lang }
     u.rate = 1.02
@@ -373,7 +422,7 @@ function clicks() {
       e.preventDefault()
       const target = document.getElementById(decodeURIComponent(a.getAttribute('href').slice(1)))
       target?.closest('.sec')?.classList.remove('folded')
-      target?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+      if (target) glideTo(target)
     }
   })
 
@@ -491,7 +540,7 @@ function findNext(back) {
   $('#find .n').textContent = `${at + 1} di ${hits.length}`
   hits[at].startContainer.parentElement.closest('.sec')?.classList.remove('folded')
   const r = hits[at].getBoundingClientRect()
-  scroller.scrollBy({ top: r.top - innerHeight / 3, behavior: 'smooth' })
+  glide(scroller.scrollTop + r.top - innerHeight / 3)
 }
 ui.findNext = findNext
 window.leggioFind = openFind // the app calls this after opening a palette search hit
@@ -504,7 +553,7 @@ function keys() {
     const cur = hs.findIndex(h => h.getBoundingClientRect().top > 80)
     if (e.key === 'j' || e.key === 'k') {
       const i = e.key === 'j' ? (cur < 0 ? hs.length - 1 : cur) : Math.max(0, (cur < 0 ? hs.length : cur) - 2)
-      hs[i]?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+      if (hs[i]) glideTo(hs[i])
     }
     if (e.key === 'Escape') { closePops(); closePalette(); closeFind(); stopSpeaking(); $('#lightbox').classList.remove('on'); $('#viewer').classList.remove('on'); html.classList.remove('focus'); $('#d-focus').classList.remove('on') }
     if (e.key === 'ArrowLeft' && $('#lightbox.on.multi')) $('.lb-nav[data-d="-1"]').click()

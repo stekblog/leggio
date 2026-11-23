@@ -8,8 +8,8 @@ import hljs from 'highlight.js/lib/common'
 import matlab from 'highlight.js/lib/languages/matlab'
 import 'katex/dist/katex.min.css'
 import './style.css'
-import { detectContext, applyLook, startFluid, fluid, isDark, onSchemeChange, CONTEXT_NAMES, BACKDROPS, THEMES, fieldColors } from './themes.js'
-export { BACKDROPS, THEMES, fieldColors }
+import { detectContext, applyLook, startFluid, fluid, isDark, onSchemeChange, CONTEXT_NAMES, BACKDROPS, THEMES, fieldColors, ACCENTS } from './themes.js'
+export { BACKDROPS, THEMES, fieldColors, ACCENTS }
 import { initUI, ui } from './ui.js'
 import { createElement, Folder, FileText, AppWindow } from 'lucide'
 
@@ -70,8 +70,8 @@ const $ = s => document.querySelector(s)
 const doc = $('#doc')
 
 export function refreshLook() {
-  applyLook(state.context, pref('theme', 'grafite'), pref('backdrop', 'grafite'))
-  fluid.on = pref('motion', true)
+  applyLook(state.context, pref('theme', 'grafite'), pref('backdrop', 'grafite'), pref('accent', ''))
+  fluid.on = pref('motion', true); fluid.drawn = false
   document.documentElement.style.setProperty('--measure', pref('wide', true) ? '820px' : '680px')
   ui.themeChanged()
   clearTimeout(refreshLook.t)
