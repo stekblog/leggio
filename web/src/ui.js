@@ -181,7 +181,7 @@ function paintPal() {
 function popovers() {
   // theme swatch: the panel with two lines of text; backdrop swatch: the field around the current panel
   const themeSw = ([k, t]) => `<button data-theme="${k}" type="button"><b class="sw-theme" style="background:${t.base};color:${t.light ? '#1d1d1f' : '#f2f2f2'}"><i></i><i></i></b>${t.name}</button>`
-  const fieldSw = ([k, b]) => { const f = fieldColors(b, state.context)
+  const fieldSw = ([k, b]) => { const f = fieldColors(b)
     return `<button data-bd="${k}" type="button"><b style="background:linear-gradient(135deg,${f[0]},${f[1]} 55%,${f[2]})"><i class="sw-panel"></i></b>${b.name}</button>` }
   $('#pop-look').innerHTML = `
     <div class="pop-h">Tema</div>

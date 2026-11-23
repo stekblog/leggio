@@ -44,11 +44,11 @@ export const THEMES = {
   grafite: { name: 'Grafite', base: '#1c1d21' },
   oceano: { name: 'Oceano', base: '#0f1828' },
 }
-// Backdrops = only the moving field around the panel. 'notte' uses the document's accent.
+// Backdrops = only the moving field around the panel. Each one must look different from the others.
 export const BACKDROPS = {
-  notte: { name: 'Notte', field: null },
+  notte: { name: 'Notte', field: ['#3550d6', '#10142e', '#2a7fc0'] },
   grafite: { name: 'Grafite', field: ['#8b93a3', '#3d4350', '#a8957f'] },
-  oceano: { name: 'Oceano', field: ['#1fb5c9', '#2d4fd6', '#6a3fd1'] },
+  oceano: { name: 'Oceano', field: ['#19c3c9', '#0b6fa8', '#0a3d6b'] },
   bosco: { name: 'Bosco', field: ['#2fbf8a', '#0f6e6a', '#b8c94a'] },
   prugna: { name: 'Prugna', field: ['#c04fd6', '#5b3fd9', '#f0607a'] },
   tramonto: { name: 'Tramonto', field: ['#ff8a3d', '#e0457b', '#7a3fd1'] },
@@ -57,7 +57,7 @@ export const BACKDROPS = {
   ametista: { name: 'Ametista', field: ['#7a5bb0', '#2a1f3d', '#b07ad0'] },
   muschio: { name: 'Muschio', field: ['#7c8869', '#22261f', '#a3ad93'] },
 }
-export const fieldColors = (b, context) => b.field || [ACCENTS[context], '#4f46e5', '#a21caf']
+export const fieldColors = b => b.field
 
 export function applyLook(context, theme = 'grafite', backdrop = 'grafite') {
   const r = document.documentElement, t = THEMES[theme] || THEMES.grafite, b = BACKDROPS[backdrop] || BACKDROPS.grafite
@@ -65,11 +65,11 @@ export function applyLook(context, theme = 'grafite', backdrop = 'grafite') {
   r.classList.toggle('light', light)
   r.style.setProperty('--accent', ACCENTS[context])
   r.style.setProperty('--base', t.base)
-  const [c1, c2, c3] = fieldColors(b, context).map(hex)
+  const [c1, c2, c3] = b.field.map(hex)
   const base = hex(t.base)
   fluid.target = light
     ? [mix(base, [.85, .87, .92], .5), mix([1, 1, 1], c1, .38), mix([1, 1, 1], c2, .25), mix([1, 1, 1], c3, .18)]
-    : [mix(base, [0, 0, 0], .45), c1, b.field ? c2 : mix(c2, [1, 1, 1], .08), c3]
+    : [mix(base, [0, 0, 0], .45), c1, c2, c3]
 }
 export const onSchemeChange = fn => dark.addEventListener('change', fn)
 
