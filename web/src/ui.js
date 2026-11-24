@@ -546,6 +546,25 @@ window.leggioFind = openFind // the app calls this after opening a palette searc
 
 // ---------- Keys without modifiers ----------
 function keys() {
+  // Windows and Linux have no menu bar on the window: the page takes the Ctrl shortcuts the Mac menu gives.
+  if (!/Mac/.test(navigator.platform)) addEventListener('keydown', e => {
+    if (!e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented) return
+    const k = e.key.toLowerCase(), page = { b: 'sidebar', k: 'palette', e: 'edit', j: 'chat', f: e.shiftKey ? 'focus' : 'find' }[k]
+    const app = { o: 'openDialog', p: 'print', '[': 'back', ']': 'forward' }[k]
+    if (page) ui.cmd(page)
+    else if (app) native(app)
+    else if (k === 'g') ui.findNext(e.shiftKey)
+    else if (k === '+' || k === '=' || k === '-') native('zoom', { step: k === '-' ? -1 : 1 })
+    else if (k === '0') native('zoom', { reset: true })
+    else return
+    e.preventDefault()
+  })
+  // ⌘ / Ctrl-click on a link to another Markdown file: a new window.
+  addEventListener('click', e => {
+    const a = e.target.closest('#doc a[href]')
+    if (!a || !(e.metaKey || e.ctrlKey) || !/\.(md|markdown|mdown|mkdn?)(#|$)/i.test(a.getAttribute('href'))) return
+    e.preventDefault(); e.stopPropagation(); native('openWindow', { path: a.href.split('#')[0] })
+  }, true)
   addEventListener('keydown', e => {
     if (e.target.closest('input, textarea, [contenteditable]') || e.metaKey || e.ctrlKey || e.altKey) return
     const hs = $$('#doc h2, #doc h3')

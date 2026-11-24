@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Leggio windows: the page talks to the app only through the `bridge` command.",
+  "windows": ["*"],
+  "permissions": ["core:default"]
+}

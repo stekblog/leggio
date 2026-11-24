@@ -7,7 +7,7 @@ import { ui, icon } from './ui.js'
 import { saveFile } from './write.js'
 import { isWriting, closeWriting } from './editor.js'
 import { Plus, Settings2, X, ArrowUp, Square } from 'lucide'
-import { t } from './i18n.js'
+import { t, lang } from './i18n.js'
 
 const $ = s => document.querySelector(s)
 const DEFAULT_MODEL = { anthropic: 'claude-opus-5-5', openai: '' }
@@ -160,7 +160,7 @@ async function send() {
   ta.value = ''; ta.style.height = 'auto'; setFocus('')
   busy = 'c' + Date.now()
   draw()
-  const ok = await native('chat', { id: busy, provider: provider(), model: model(), url: pref('chatUrl', ''), system: system(),
+  const ok = await native('chat', { id: busy, lang, provider: provider(), model: model(), url: pref('chatUrl', ''), system: system(),
     messages: msgs.slice(0, -1).map(m => ({ role: m.role, content: m.content })) })
   if (ok === null) on({ id: busy, type: 'error', text: t("La chat funziona solo dentro l'app.") })
 }

@@ -62,12 +62,14 @@ function splitLines(html) {
   return out
 }
 
-// Bridge to the Mac app. Outside the app (tests in a browser) every call resolves to null.
+// Bridge to the app: Tauri (Mac, Windows, Linux) or the old Swift app. Outside an app (tests in a browser) every call resolves to null.
 // The reading panel is the scroller; the window itself never scrolls.
 export const scroller = document.getElementById('panel')
-export const native = (cmd, args = {}) => window.webkit?.messageHandlers?.leggio
-  ? window.webkit.messageHandlers.leggio.postMessage({ cmd, ...args }).catch(() => null)
-  : Promise.resolve(null)
+export const native = (cmd, args = {}) => window.__TAURI_INTERNALS__
+  ? window.__TAURI_INTERNALS__.invoke('bridge', { cmd, args }).catch(() => null)
+  : window.webkit?.messageHandlers?.leggio
+    ? window.webkit.messageHandlers.leggio.postMessage({ cmd, ...args }).catch(() => null)
+    : Promise.resolve(null)
 
 export const state = { prefs: {}, path: '', name: '', text: '', context: 'appunti', words: 0, first: true }
 export const pref = (k, d) => state.prefs[k] ?? d

@@ -1,21 +1,15 @@
 #!/bin/bash
-# Builds build/Leggio.app. With --install: copies it to /Applications and makes it the default app for .md files.
+# Builds Leggio with Tauri (web/ is the page, src-tauri/ the app). With --install (Mac): copies it to /Applications
+# and makes it the default app for .md files. Windows and Linux packages: `cargo tauri build` on those systems (or CI).
 set -euo pipefail
 cd "$(dirname "$0")"
-
-(cd web && { [ -d node_modules ] || npm ci; } && npm run build --silent)
-
-APP=build/Leggio.app
-rm -rf build && mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-swiftc -O Sources/main.swift -o "$APP/Contents/MacOS/Leggio" -target arm64-apple-macos13 -framework AppKit -framework WebKit
-cp Info.plist "$APP/Contents/"
-cp -R web/dist "$APP/Contents/Resources/web"
-cp icon/Leggio.icns "$APP/Contents/Resources/"
-codesign --force --deep -s - "$APP"
+(cd web && { [ -d node_modules ] || npm ci; })
+cargo tauri build --bundles app
+APP=src-tauri/target/release/bundle/macos/Leggio.app
 echo "ok: $APP"
 
 if [ "${1:-}" = "--install" ]; then
-  pkill -x Leggio 2>/dev/null || true
+  pkill -x Leggio 2>/dev/null || pkill -x leggio 2>/dev/null || true
   rm -rf /Applications/Leggio.app && cp -R "$APP" /Applications/
   /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f /Applications/Leggio.app
   duti -s it.stek.leggio net.daringfireball.markdown all
