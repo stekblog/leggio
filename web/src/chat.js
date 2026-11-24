@@ -9,7 +9,10 @@ import { isWriting, closeWriting } from './editor.js'
 import { Plus, Settings2, X, ArrowUp, Square } from 'lucide'
 
 const $ = s => document.querySelector(s)
-const DEFAULT_MODEL = { anthropic: 'claude-opus-5-5', openai: 'llama3.1' }
+const DEFAULT_MODEL = { anthropic: 'claude-opus-5-5', openai: '' }
+const CLAUDE = ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5', 'claude-fable-5-2']   // when the Models API can't be asked yet
+// claude-opus-5-5 -> Claude Opus 5.5; other ids stay as they are.
+const nice = id => /^claude-/.test(id) ? id.replace(/^claude-(\w+)-(\d+)(?:-(\d))?(-\d{8})?$/, (_, n, a, b, d) => `Claude ${n[0].toUpperCase() + n.slice(1)} ${a}${b ? '.' + b : ''}${d ? ' (' + d.slice(1) + ')' : ''}`) : id
 let box, msgs = [], busy = null, focus = ''
 
 const provider = () => pref('chatProvider', 'anthropic')
@@ -24,7 +27,7 @@ export function initChat() {
       <div class="pop-h">Modello</div>
       <div class="seg"><button data-p="anthropic" type="button">Claude</button><button data-p="openai" type="button">Locale o altro</button></div>
       <label class="f url"><span>Indirizzo</span><input name="url" placeholder="http://localhost:11434/v1" spellcheck="false"><small>Ollama: localhost:11434/v1 · LM Studio: localhost:1234/v1</small></label>
-      <label class="f"><span>Nome del modello</span><input name="model" spellcheck="false"></label>
+      <label class="f"><span>Modello</span><select name="model"></select><small class="modelhint"></small></label>
       <label class="f"><span>Chiave API</span><input name="key" type="password" spellcheck="false" autocomplete="off"><small class="keyhint"></small></label>
       <button class="done" type="button">Fatto</button>
     </div>
@@ -80,8 +83,8 @@ function settingsUI() {
     if (p) { setPref('chatProvider', p.dataset.p); fillSettings() }
     if (e.target.closest('.done')) showSettings(false)
   })
-  s.querySelector('[name=url]').addEventListener('change', e => setPref('chatUrl', e.target.value.trim()))
-  s.querySelector('[name=model]').addEventListener('change', e => { setPref('chatModel_' + provider(), e.target.value.trim()); draw() })
+  s.querySelector('[name=url]').addEventListener('change', e => { setPref('chatUrl', e.target.value.trim()); fillModels() })
+  s.querySelector('[name=model]').addEventListener('change', e => { setPref('chatModel_' + provider(), e.target.value); draw() })
   s.querySelector('[name=key]').addEventListener('change', async e => {
     await native('keySet', { account: provider(), key: e.target.value.trim() }); e.target.value = ''; fillSettings()
   })
@@ -91,10 +94,23 @@ async function fillSettings() {
   s.querySelectorAll('[data-p]').forEach(b => b.classList.toggle('sel', b.dataset.p === p))
   s.querySelector('.url').hidden = p !== 'openai'
   s.querySelector('[name=url]').value = pref('chatUrl', '')
-  const m = s.querySelector('[name=model]'); m.value = pref('chatModel_' + p, ''); m.placeholder = DEFAULT_MODEL[p]
   const has = await native('keyHas', { account: p })
   s.querySelector('[name=key]').placeholder = has ? '•••••••• salvata' : p === 'anthropic' ? 'sk-ant-…' : 'facoltativa per i modelli locali'
   s.querySelector('.keyhint').textContent = has ? 'Sta nel Portachiavi del Mac. Scrivine una nuova per cambiarla, vuota per toglierla.' : 'Resta nel Portachiavi del Mac, non nei file di Leggio.'
+  fillModels()
+}
+// The menu lists what the provider really offers (asked through the app); Claude has a fallback list before a key exists.
+async function fillModels() {
+  const p = provider(), sel = box.querySelector('[name=model]'), hint = box.querySelector('.modelhint')
+  sel.innerHTML = '<option>Cerco i modelli…</option>'; sel.disabled = true
+  let list = (await native('chatModels', { provider: p, url: pref('chatUrl', '') })) || []
+  if (p === 'anthropic') list = list.length ? list : CLAUDE
+  const cur = model()
+  if (cur && !list.includes(cur)) list = [cur, ...list]
+  sel.disabled = !list.length
+  sel.innerHTML = list.length ? list.map(id => `<option value="${esc(id)}"${id === cur ? ' selected' : ''}>${esc(nice(id))}</option>`).join('') : '<option>Nessun modello trovato</option>'
+  hint.textContent = !list.length ? 'Avvia Ollama o LM Studio, poi riapri le impostazioni.' : ''
+  if (!cur && list[0]) setPref('chatModel_' + p, list[0])
   draw()
 }
 function showSettings(on) { box.querySelector('.settings').hidden = !on; box.classList.toggle('setting', on); if (on) fillSettings() }
@@ -147,7 +163,7 @@ function on({ id, type, text }) {
 // ---------- drawing ----------
 function draw() {
   if (!box) return
-  box.querySelector('.model').textContent = model()
+  box.querySelector('.model').textContent = nice(model())
   const list = box.querySelector('.msgs')
   list.innerHTML = msgs.length ? msgs.map((m, i) => bubble(m, i)).join('') :
     `<div class="empty"><b>Chiedi qualcosa su questo file</b><p>Un riassunto, cosa manca, una tabella da sistemare. Seleziona un pezzo del testo per concentrarti su quello.</p></div>`
@@ -156,13 +172,18 @@ function draw() {
 }
 function drawLast() {
   const list = box.querySelector('.msgs'), el = list.lastElementChild, stick = list.scrollHeight - list.scrollTop - list.clientHeight < 60
-  if (el) el.outerHTML = bubble(msgs[msgs.length - 1], msgs.length - 1)
+  if (el?.classList.contains('ai')) el.innerHTML = aiInner(msgs[msgs.length - 1], msgs.length - 1)
   box.querySelector('.send').innerHTML = icon(busy ? Square : ArrowUp, 16)
   if (stick) list.scrollTop = list.scrollHeight
 }
 function bubble(m, i) {
-  if (m.role === 'user') return `<div class="m me">${m.focus ? `<div class="q">«${esc(m.focus.slice(0, 140))}${m.focus.length > 140 ? '…' : ''}»</div>` : ''}${esc(m.shown)}</div>`
-  // Text before the first edit, then one card per complete edit; an edit still arriving shows as "preparo…".
+  return m.role === 'user' ? userBubble(m) : `<div class="m ai">${aiInner(m, i)}</div>`
+}
+function userBubble(m) {
+  return `<div class="m me">${m.focus ? `<div class="q">«${esc(m.focus.slice(0, 140))}${m.focus.length > 140 ? '…' : ''}»</div>` : ''}${esc(m.shown)}</div>`
+}
+// Text before the first edit, then one card per complete edit; an edit still arriving shows as "preparo…".
+function aiInner(m, i) {
   const t = m.content, cut = t.indexOf('<edit>')
   let html = md.render(cut < 0 ? t : t.slice(0, cut))
   const edits = [...t.matchAll(EDIT)]
@@ -175,7 +196,7 @@ function bubble(m, i) {
   if (edits.length && after.trim() && !after.includes('<edit>')) html += md.render(after)
   if (busy && i === msgs.length - 1) html += t.slice(cut).replace(EDIT, '').includes('<edit>') ? '<p class="wait">Preparo una modifica…</p>' : t ? '' : '<p class="wait">Penso…</p>'
   if (m.error) html += `<p class="err">${esc(m.error)}</p>`
-  return `<div class="m ai">${html}</div>`
+  return html
 }
 
 async function apply(btn) {

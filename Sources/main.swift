@@ -219,6 +219,8 @@ final class Reader: NSWindowController, NSWindowDelegate, WKNavigationDelegate {
                 DispatchQueue.main.async { self?.chats[id] = nil }
             }
             reply(true, nil)
+        case "chatModels":
+            Task { let m = await Chat.models(b); DispatchQueue.main.async { reply(m, nil) } }
         case "chatStop":
             chats[b["id"] as? String ?? ""]?.cancel(); reply(nil, nil)
         case "print": printPage(nil); reply(nil, nil)
@@ -450,6 +452,25 @@ enum Keys {
 // provider "openai": any OpenAI-compatible endpoint (Ollama, LM Studio, OpenAI...); the key is optional.
 enum Chat {
     static func json(_ o: Any) -> String { (try? JSONSerialization.data(withJSONObject: o)).map { String(decoding: $0, as: UTF8.self) } ?? "{}" }
+
+    // The models the provider offers, for the menu: Claude's Models API, or /models of the OpenAI-compatible endpoint.
+    static func models(_ b: [String: Any]) async -> [String] {
+        var req: URLRequest
+        if b["provider"] as? String == "openai" {
+            let base = (b["url"] as? String ?? "").trimmingCharacters(in: CharacterSet(charactersIn: "/ "))
+            guard let u = URL(string: (base.isEmpty ? "http://localhost:11434/v1" : base) + "/models") else { return [] }
+            req = URLRequest(url: u)
+            if let key = Keys.get("openai"), !key.isEmpty { req.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization") }
+        } else {
+            guard let key = Keys.get("anthropic") else { return [] }
+            req = URLRequest(url: URL(string: "https://api.anthropic.com/v1/models?limit=100")!)
+            req.setValue(key, forHTTPHeaderField: "x-api-key"); req.setValue("2026-10-21", forHTTPHeaderField: "anthropic-version")
+        }
+        req.timeoutInterval = 8
+        guard let (d, _) = try? await URLSession.shared.data(for: req),
+              let j = (try? JSONSerialization.jsonObject(with: d)) as? [String: Any], let list = j["data"] as? [[String: Any]] else { return [] }
+        return list.compactMap { $0["id"] as? String }
+    }
 
     static func run(_ b: [String: Any], emit: @escaping ([String: String]) -> Void) async {
         let id = b["id"] as? String ?? "", provider = b["provider"] as? String ?? "anthropic"
