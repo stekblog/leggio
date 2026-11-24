@@ -143,6 +143,8 @@ export const EN = {
   'Su: «{text}»': 'On: “{text}”',
   'salvata': 'saved',
   'facoltativa per i modelli locali': 'optional for local models',
+  '✓ Chiave salvata e funzionante. Scrivine una nuova per cambiarla, vuota per toglierla.': '✓ Key saved and working. Type a new one to change it, leave it empty to remove it.',
+  '✗ Chiave salvata, ma Claude non la accetta: controlla di averla copiata tutta.': '✗ Key saved, but Claude doesn\'t accept it: check you copied all of it.',
   'Sta nel Portachiavi del Mac. Scrivine una nuova per cambiarla, vuota per toglierla.': "It's in the Mac's Keychain. Type a new one to change it, leave it empty to remove it.",
   'Resta nel Portachiavi del Mac, non nei file di Leggio.': "It stays in the Mac's Keychain, not in Leggio's files.",
   'Cerco i modelli…': 'Looking for models…',

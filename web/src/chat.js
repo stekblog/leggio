@@ -47,9 +47,9 @@ export function initChat() {
     if (x === 'new') { stop(); msgs = []; draw() }
     if (x === 'set') showSettings(box.querySelector('.settings').hidden)
   })
-  const ta = box.querySelector('textarea')
+  const ta = box.querySelector('.composer textarea')
   ta.addEventListener('input', () => { ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight, 180) + 'px' })
-  ta.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send() } if (e.key === 'Escape') toggleChat(false) })
+  ta.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send() } if (e.key === 'Escape') toggleChat(false) })
   box.querySelector('.composer').addEventListener('submit', e => { e.preventDefault(); busy ? stop() : send() })
   box.querySelector('.focus button').addEventListener('click', () => setFocus(''))
   box.querySelector('.msgs').addEventListener('click', e => {
@@ -67,7 +67,7 @@ export function initChat() {
 export function toggleChat(open = !document.documentElement.classList.contains('chatting'), withFocus) {
   document.documentElement.classList.toggle('chatting', open)
   if (withFocus) setFocus(withFocus)
-  if (open) { draw(); setTimeout(() => box.querySelector('textarea').focus(), 60) }
+  if (open) { draw(); setTimeout(() => box.querySelector('.composer textarea').focus(), 60) }
 }
 
 function setFocus(sel) {
@@ -107,8 +107,14 @@ async function fillSettings() {
 async function fillModels() {
   const p = provider(), sel = box.querySelector('[name=model]'), hint = box.querySelector('.modelhint')
   sel.innerHTML = `<option>${t('Cerco i modelli…')}</option>`; sel.disabled = true
-  let list = (await native('chatModels', { provider: p, url: pref('chatUrl', '') })) || []
-  if (p === 'anthropic') list = list.length ? list : CLAUDE
+  const real = (await native('chatModels', { provider: p, url: pref('chatUrl', '') })) || []
+  let list = p === 'anthropic' && !real.length ? CLAUDE : real
+  // Saved key: say plainly whether Claude accepts it (the models list only comes back with a valid key).
+  const kh = box.querySelector('.keyhint')
+  if (p === 'anthropic' && await native('keyHas', { account: p })) {
+    kh.className = 'keyhint ' + (real.length ? 'ok' : 'bad')
+    kh.textContent = real.length ? t('✓ Chiave salvata e funzionante. Scrivine una nuova per cambiarla, vuota per toglierla.') : t('✗ Chiave salvata, ma Claude non la accetta: controlla di averla copiata tutta.')
+  } else kh.className = 'keyhint'
   const cur = model()
   if (cur && !list.includes(cur)) list = [cur, ...list]
   sel.disabled = !list.length
@@ -152,7 +158,7 @@ ${state.text}
 }
 
 async function send() {
-  const ta = box.querySelector('textarea'), q = ta.value.trim()
+  const ta = box.querySelector('.composer textarea'), q = ta.value.trim()
   if (!q || busy) return
   if (provider() === 'anthropic' && !await native('keyHas', { account: 'anthropic' })) { showSettings(true); return ui.toast(t('Prima metti la chiave API di Claude')) }
   const content = focus ? `${t('Il mio focus è questo pezzo del documento:')}\n«${focus}»\n\n${q}` : q
