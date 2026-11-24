@@ -13,6 +13,7 @@ export const ui = { rendered() {}, themeChanged() {}, cmd() {}, toast() {}, find
 
 export function initUI() {
   dock(); sidebar(); palette(); popovers(); reading(); clicks(); finder(); keys(); initWrite()
+  native('ttsReady').then(ok => { if (!ok) $('#d-speak')?.remove() })   // read aloud only with the Google voice
   scroller.addEventListener('scroll', onScroll, { passive: true })
   addEventListener('resize', onScroll)
   ui.rendered = ({ fresh, canBack, canForward }) => {
@@ -355,7 +356,6 @@ function closePops() { $$('.pop.on').forEach(p => p.classList.remove('on')); $$(
 // ---------- Read aloud ----------
 // Google Chirp 3 HD through the app (the voice Atlas uses). Without the Google key the button is hidden.
 let speaking = false, audio = null
-native('ttsReady').then(ok => { if (!ok) $('#d-speak')?.remove() })
 function toggleSpeak() { speaking ? stopSpeaking() : startSpeaking() }
 async function startSpeaking() {
   if (!await native('ttsReady')) return toast('Per la lettura ad alta voce serve la chiave Google')
