@@ -17,6 +17,7 @@ export function initWrite() {
       <button data-w="u" title="Sottolinea">${icon(Underline, 16)}</button>
       <button data-w="**" title="Grassetto">${icon(Bold, 16)}</button>
       <span class="sep"></span>${COLORS.map(c => `<button class="dot" data-c="${c}" style="--c:${c}" title="Colora il testo"></button>`).join('')}
+      <div class="urow hrow"><span>Evidenziatore</span>${COLORS.map(c => `<button class="dot" data-hc="${c}" style="--c:${c}" title="Colora l'evidenziatore"></button>`).join('')}</div>
       <div class="urow"><span>Sottolineatura</span>${COLORS.map(c => `<button class="dot" data-uc="${c}" style="--c:${c}" title="Colora la sottolineatura"></button>`).join('')}</div>
     </div>
     <div id="gutter"><button data-g="add" title="Aggiungi sotto">${icon(Plus, 15)}</button><button data-g="edit" title="Modifica questo pezzo">${icon(Pencil, 14)}</button></div>`)
@@ -31,9 +32,10 @@ export function initWrite() {
   tool.addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return
     const on = b.classList.contains('on')
-    if (b.dataset.w) markSelection(b.dataset.w, on ? 'remove' : 'add')
-    else if (b.dataset.c) markSelection('color', on ? 'remove' : tool.querySelector('[data-c].on') ? 'swap' : 'add', b.dataset.c)
-    else if (b.dataset.uc) markSelection('u', 'swap', on ? '' : b.dataset.uc)
+    if (b.dataset.w) markSelection(b.dataset.w, on ? 'remove' : 'add', '')
+    else if (b.dataset.c) markSelection('color', on ? 'remove' : 'add', b.dataset.c)
+    else if (b.dataset.hc) markSelection('==', 'add', on ? '' : b.dataset.hc)
+    else if (b.dataset.uc) markSelection('u', 'add', on ? '' : b.dataset.uc)
   })
 
   // Gutter: + and pencil only when the pointer is in the left margin, beside the block at that height.
@@ -77,7 +79,10 @@ function showTool() {
   tool.querySelector('[data-w="u"]').classList.toggle('on', !!u)
   tool.querySelector('[data-w="**"]').classList.toggle('on', !!find('strong'))
   tool.querySelectorAll('[data-c]').forEach(d => d.classList.toggle('on', !!span && rgb(d.dataset.c) === span.style.color))
-  tool.querySelector('.urow').classList.toggle('on', !!u)
+  const mk = find('mark')
+  tool.querySelector('.hrow').classList.toggle('on', !!mk)
+  tool.querySelectorAll('[data-hc]').forEach(d => d.classList.toggle('on', !!mk && d.dataset.hc === mk.style.getPropertyValue('--m').trim()))
+  tool.querySelector('.urow:not(.hrow)').classList.toggle('on', !!u)
   tool.querySelectorAll('[data-uc]').forEach(d => d.classList.toggle('on', !!u && rgb(d.dataset.uc) === u.style.textDecorationColor))
   tool.classList.add('on'); gut.classList.remove('on')
   return true
@@ -102,7 +107,7 @@ async function save(text, msg) {
 }
 
 // Rendered text → source: same characters, with markup allowed in between and typographic quotes matched loosely.
-const MARKUP = '(?:\\*\\*|__|==|~~|<\\/?u(?: [^>]*)?>|<\\/?mark>|<span[^>]*>|<\\/span>|[*_`])*'
+const MARKUP = '(?:\\*\\*|__|==|~~|<\\/?u(?: [^>]*)?>|<mark[^>]*>|<\\/mark>|<span[^>]*>|<\\/span>|[*_`])*'
 const LOOSE = { '’': "['’‘]", '‘': "['’‘]", '“': '["“”]', '”': '["“”]', '…': '(?:…|\\.\\.\\.)', '–': '(?:–|--)', '—': '(?:—|---)' }
 function sourceRegex(txt) {
   return new RegExp([...txt.replace(/\s+/g, ' ')].map(c => c === ' ' ? '\\s+' : LOOSE[c] || c.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join(MARKUP), 'g')
@@ -123,31 +128,37 @@ function selInfo(s) {
 }
 
 // Wrappers written into the file. "re" finds an opening tag already there.
+// Each kind of mark as written in the file. "tok" finds its tags; a pair of the same token toggles (== and **).
 const KINDS = {
-  '==': { re: /==/g, open: () => '==', close: '==' },
-  '**': { re: /\*\*/g, open: () => '**', close: '**' },
-  u: { re: /<u(?: [^>]*)?>/g, open: c => c ? `<u style="text-decoration-color:${c}">` : '<u>', close: '</u>' },
-  color: { re: /<span style="color:[^"]*">/g, open: c => `<span style="color:${c}">`, close: '</span>' },
+  '==': { tok: /==|<mark[^>]*>|<\/mark>/g, open: v => v ? `<mark style="--m:${v}">` : '==', close: v => v ? '</mark>' : '==' },
+  '**': { tok: /\*\*/g, open: () => '**', close: () => '**' },
+  u: { tok: /<u(?: [^>]*)?>|<\/u>/g, open: v => v ? `<u style="text-decoration-color:${v}">` : '<u>', close: () => '</u>' },
+  color: { tok: /<span style="color:[^"]*">|<\/span>/g, open: v => `<span style="color:${v}">`, close: () => '</span>' },
 }
-// mode: add (wrap the passage), remove (unwrap the enclosing one), swap (rewrite the enclosing opening tag, e.g. a new colour).
+// Pairs of tags of one kind in the block: [start of opener, end of closer].
+function pairs(src, K) {
+  const out = [], stack = []
+  for (const t of src.matchAll(K.tok)) {
+    const top = stack[stack.length - 1], closing = t[0].startsWith('</') || (t[0] === '==' || t[0] === '**') && top?.[0] === t[0]
+    if (closing && top) { stack.pop(); out.push([top.index, t.index + t[0].length]) } else if (!closing) stack.push(t)
+  }
+  return out
+}
+// mode "add" (also used to change a colour) or "remove". The passage first grows over any mark of the same kind it
+// overlaps, then those marks are dropped and, for "add", one clean mark wraps the whole: never nested, never interleaved.
 function markSelection(kind, mode, value) {
   let info = selInfo(getSelection())
   if (!info && last) { reselect(last); info = selInfo(getSelection()) }
   if (!info) return
-  const { blk, txt, k, start } = info, K = KINDS[kind]
+  const { blk, txt, k } = info, K = KINDS[kind]
   const [a, b] = range(blk), L = lines(), src = L.slice(a, b).join('\n')
   const hits = [...src.matchAll(sourceRegex(txt))], m = hits[Math.min(k, hits.length - 1)]
   if (!m) return ui.toast('Questo pezzo non si riesce a trovare nel file')
-  const i = m.index, j = i + m[0].length
-  let out
-  if (mode === 'add') out = src.slice(0, i) + K.open(value) + m[0] + K.close + src.slice(j)
-  else {
-    const o = [...src.slice(0, i).matchAll(K.re)].pop(), c = src.indexOf(K.close, j)
-    if (!o || c < 0) return ui.toast('Non riesco a cambiare questo segno da qui')
-    out = mode === 'remove'
-      ? src.slice(0, o.index) + src.slice(o.index + o[0].length, c) + src.slice(c + K.close.length)
-      : src.slice(0, o.index) + K.open(value) + src.slice(o.index + o[0].length)
-  }
+  let i = m.index, j = i + m[0].length, grew = true
+  const ps = pairs(src, K)
+  while (grew) { grew = false; for (const [o, c] of ps) if (o < j && c > i && (o < i || c > j)) { i = Math.min(i, o); j = Math.max(j, c); grew = true } }
+  const inner = src.slice(i, j).replace(K.tok, '')
+  const out = src.slice(0, i) + (mode === 'remove' ? inner : K.open(value) + inner + K.close(value)) + src.slice(j)
   L.splice(a, b - a, ...out.split('\n'))
   quietUntil = Date.now() + 600
   save(L.join('\n')).then(() => reselect(info))

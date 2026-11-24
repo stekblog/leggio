@@ -100,6 +100,7 @@ button { font: inherit; color: inherit }
 #doc a:hover { text-decoration-color: var(--text) }
 #doc a.ext::after { content: '↗'; font-size: .72em; margin-left: .15em; color: var(--muted) }
 #doc mark { background: color-mix(in srgb, var(--accent) 30%, transparent); color: var(--text); padding: 0 .15em; border-radius: 3px }
+#doc mark[style] { background: color-mix(in srgb, var(--m) 34%, transparent) }
 #doc sub, #doc sup { line-height: 0 }
 
 #doc h1, #doc h2, #doc h3, #doc h4, #doc h5, #doc h6 { position: relative; color: var(--text); text-wrap: balance; scroll-margin-top: 40px; font-family: var(--display) }
