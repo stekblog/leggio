@@ -353,40 +353,38 @@ async function togglePop(name) {
 function closePops() { $$('.pop.on').forEach(p => p.classList.remove('on')); $$('#dock button.on:not(#d-focus):not(#d-speak)').forEach(b => b.classList.remove('on')) }
 
 // ---------- Read aloud ----------
-let speaking = false
-function voiceFor() {
-  const it = /\b(il|che|della|sono|per|una|non)\b/gi
-  const lang = (state.text.match(it) || []).length > state.words * .03 ? 'it' : 'en'
-  const vs = speechSynthesis.getVoices().filter(v => v.lang.startsWith(lang))
-  // Natural voices first; macOS also ships novelty ones (Grandpa, Rocko…) that sound robotic.
-  const liked = lang === 'it' ? ['Federica', 'Alice', 'Luca', 'Paola', 'Emma'] : ['Ava', 'Samantha', 'Allison', 'Daniel', 'Karen', 'Moira']
-  return vs.find(v => /premium|enhanced/i.test(v.voiceURI)) || liked.map(n => vs.find(v => v.name.startsWith(n))).find(Boolean) || vs[0]
-}
+// Google Chirp 3 HD through the app (the voice Atlas uses). Without the Google key the button is hidden.
+let speaking = false, audio = null
+native('ttsReady').then(ok => { if (!ok) $('#d-speak')?.remove() })
 function toggleSpeak() { speaking ? stopSpeaking() : startSpeaking() }
-function startSpeaking() {
-  if (!window.speechSynthesis) return toast('La lettura ad alta voce non è disponibile')
+async function startSpeaking() {
+  if (!await native('ttsReady')) return toast('Per la lettura ad alta voce serve la chiave Google')
+  const it = /\b(il|che|della|sono|per|una|non)\b/gi
+  const lang = (state.text.match(it) || []).length > state.words * .03 ? 'it-IT' : 'en-US'
   const blocks = $$('#doc .blk').filter(b => b.textContent.trim() && !b.matches('.code, .mermaid, .table, figure'))
   let i = blocks.findIndex(b => b.getBoundingClientRect().bottom > innerHeight * .25)
   if (i < 0) i = 0
   speaking = true; $('#d-speak').classList.add('on'); html.classList.add('reading')
-  const voice = voiceFor()
-  const next = () => {
-    $$('#doc .speaking').forEach(b => b.classList.remove('speaking'))
+  const fetchVoice = b => b ? native('tts', { text: b.innerText.replace(/\s+/g, ' ').slice(0, 4500), lang }) : null
+  let ahead = fetchVoice(blocks[i])   // the next block is fetched while this one plays, so there is no gap
+  const next = async () => {
     if (!speaking || i >= blocks.length) return stopSpeaking()
-    const b = blocks[i++]
+    const b = blocks[i++], mp3 = await ahead
+    ahead = fetchVoice(blocks[i])
+    if (!speaking) return
+    if (!mp3) { toast('La voce Google non risponde'); return stopSpeaking() }
+    $$('#doc .speaking').forEach(x => x.classList.remove('speaking'))
     b.classList.add('speaking')
     glide(scroller.scrollTop + b.getBoundingClientRect().top - innerHeight / 2 + b.offsetHeight / 2)
-    const u = new SpeechSynthesisUtterance(b.innerText.replace(/\s+/g, ' '))
-    if (voice) { u.voice = voice; u.lang = voice.lang }
-    u.rate = 1.02
-    u.onend = next; u.onerror = next
-    speechSynthesis.speak(u)
+    audio = new Audio('data:audio/mpeg;base64,' + mp3)
+    audio.onended = next; audio.onerror = next
+    audio.play().catch(next)
   }
-  speechSynthesis.cancel(); next()
+  next()
 }
 function stopSpeaking() {
   speaking = false
-  window.speechSynthesis?.cancel()
+  audio?.pause(); audio = null
   $('#d-speak')?.classList.remove('on'); html.classList.remove('reading')
   $$('#doc .speaking').forEach(b => b.classList.remove('speaking'))
 }
