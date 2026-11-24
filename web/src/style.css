@@ -249,7 +249,6 @@ th[data-dir=desc]::after { content: ' ↓' }
 .focus #doc .blk, .focus .head, .focus .cover { transition: opacity .45s var(--ease) }
 .focus #doc .blk:not(.cur) { opacity: .18 }
 .focus .head, .focus .cover { opacity: .18 }
-#doc .blk.speaking { background: var(--surface); border-radius: 12px; box-shadow: 0 0 0 12px var(--surface); transition: background .4s, box-shadow .4s }
 
 /* Entrance, once per file */
 .go .head > * { animation: rise .9s var(--ease) both }

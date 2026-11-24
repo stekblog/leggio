@@ -49,7 +49,6 @@ final class Reader: NSWindowController, NSWindowDelegate, WKNavigationDelegate {
     init(url: URL) {
         self.url = url
         let config = WKWebViewConfiguration()
-        config.mediaTypesRequiringUserActionForPlayback = []   // the read-aloud voice starts after a network call, not inside the click
         config.userContentController.addScriptMessageHandler(bridge, contentWorld: .page, name: "leggio")
         web = WKWebView(frame: .zero, configuration: config)
         let win = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1180, height: 1000),
@@ -208,13 +207,6 @@ final class Reader: NSWindowController, NSWindowDelegate, WKNavigationDelegate {
             let now = (try? Data(contentsOf: url)).map { String(decoding: $0, as: UTF8.self) }
             guard now == base else { return reply(false, nil) }
             do { try text.write(to: url, atomically: true, encoding: .utf8); reply(true, nil) } catch { reply(false, nil) }
-        case "ttsReady": reply(GoogleTTS.ready, nil)
-        case "tts":
-            let text = b["text"] as? String ?? "", lang = b["lang"] as? String ?? "it-IT"
-            Task {
-                let r = try? await GoogleTTS.speak(text, lang: lang)
-                DispatchQueue.main.async { reply(r, nil) }
-            }
         case "print": printPage(nil); reply(nil, nil)
         case "copy":
             NSPasteboard.general.clearContents()
@@ -378,7 +370,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         _ = sub("Vista", [
             page("Barra laterale", "sidebar", "b"),
             page("Concentrazione", "focus", "f", [.command, .shift]),
-            page("Leggi ad alta voce", "speak", "l", [.command, .shift]),
             .separator(),
             page("Scegli tema…", "theme"),
             page("Tema successivo", "nextTheme", "t"),
@@ -413,54 +404,3 @@ app.delegate = delegate
 app.setActivationPolicy(.regular)
 app.run()
 
-// Read aloud with Google Chirp 3 HD, the voice Atlas uses. The service-account key sits in
-// ~/Library/Application Support/Leggio/google-tts.json; without it the read-aloud button is hidden.
-enum GoogleTTS {
-    static let file = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/Leggio/google-tts.json")
-    static var ready: Bool { FileManager.default.fileExists(atPath: file.path) }
-    static let voice = "Chirp3-HD-Enceladus", rate = 1.0
-    private static var token: (String, Date)?
-    struct Failure: Error {}
-
-    private static func b64url(_ d: Data) -> String {
-        d.base64EncodedString().replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
-    }
-    private static func post(_ url: String, _ body: Data, _ type: String, bearer: String? = nil) async throws -> [String: Any] {
-        var req = URLRequest(url: URL(string: url)!)
-        req.httpMethod = "POST"; req.httpBody = body
-        req.setValue(type, forHTTPHeaderField: "Content-Type")
-        if let bearer { req.setValue("Bearer \(bearer)", forHTTPHeaderField: "Authorization") }
-        let (d, _) = try await URLSession.shared.data(for: req)
-        guard let j = try JSONSerialization.jsonObject(with: d) as? [String: Any] else { throw Failure() }
-        return j
-    }
-    // OAuth token from the service account: a JWT signed with its RSA key, swapped at Google for an access token (cached ~50 min).
-    private static func accessToken() async throws -> String {
-        if let t = token, t.1 > Date() { return t.0 }
-        guard let j = try JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any],
-              let pem = j["private_key"] as? String, let email = j["client_email"] as? String,
-              let der = Data(base64Encoded: pem.split(separator: "\n").filter { !$0.hasPrefix("-----") }.joined()), der.count > 26, der[22] == 0x04
-        else { throw Failure() }
-        // PKCS#8 wraps the PKCS#1 key the Security framework wants behind a fixed 26-byte header for 2048-bit RSA keys.
-        guard let key = SecKeyCreateWithData(der.dropFirst(26) as CFData, [kSecAttrKeyType: kSecAttrKeyTypeRSA, kSecAttrKeyClass: kSecAttrKeyClassPrivate] as CFDictionary, nil) else { throw Failure() }
-        let now = Int(Date().timeIntervalSince1970)
-        let head = b64url(try JSONSerialization.data(withJSONObject: ["alg": "RS256", "typ": "JWT"]))
-        let claim = b64url(try JSONSerialization.data(withJSONObject: ["iss": email, "scope": "https://www.googleapis.com/auth/cloud-platform", "aud": "https://oauth2.googleapis.com/token", "iat": now, "exp": now + 3600]))
-        guard let sig = SecKeyCreateSignature(key, .rsaSignatureMessagePKCS1v15SHA256, Data("\(head).\(claim)".utf8) as CFData, nil) as Data? else { throw Failure() }
-        let r = try await post("https://oauth2.googleapis.com/token", Data("grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Ajwt-bearer&assertion=\(head).\(claim).\(b64url(sig))".utf8), "application/x-www-form-urlencoded")
-        guard let t = r["access_token"] as? String else { throw Failure() }
-        token = (t, Date().addingTimeInterval(3000))
-        return t
-    }
-    // One block of text -> MP3 as base64.
-    static func speak(_ text: String, lang: String) async throws -> String {
-        let body = try JSONSerialization.data(withJSONObject: [
-            "input": ["text": text],
-            "voice": ["languageCode": lang, "name": "\(lang)-\(voice)"],
-            "audioConfig": ["audioEncoding": "MP3", "speakingRate": rate],
-        ])
-        let r = try await post("https://texttospeech.googleapis.com/v1/text:synthesize", body, "application/json", bearer: try await accessToken())
-        guard let a = r["audioContent"] as? String else { throw Failure() }
-        return a
-    }
-}

@@ -1,5 +1,5 @@
 // Everything you click or press: dock, sidebar, ⌘K palette, popovers, reading tools.
-import { createElement, PanelLeft, Search, Type, Focus, AudioLines, ArrowLeft, ArrowRight, SquarePen, Minus, Plus, FileText, Hash, Sparkles, CornerDownLeft } from 'lucide'
+import { createElement, PanelLeft, Search, Type, Focus, ArrowLeft, ArrowRight, SquarePen, Minus, Plus, FileText, Hash, Sparkles, CornerDownLeft } from 'lucide'
 import { initWrite } from './write.js'
 import { state, pref, setPref, native, esc, md, refreshLook, setTheme, scroller, BACKDROPS, THEMES, fieldColors } from './main.js'
 
@@ -13,7 +13,6 @@ export const ui = { rendered() {}, themeChanged() {}, cmd() {}, toast() {}, find
 
 export function initUI() {
   dock(); sidebar(); palette(); popovers(); reading(); clicks(); finder(); keys(); initWrite()
-  native('ttsReady').then(ok => { if (!ok) $('#d-speak')?.remove() })   // read aloud only with the Google voice
   scroller.addEventListener('scroll', onScroll, { passive: true })
   addEventListener('resize', onScroll)
   ui.rendered = ({ fresh, canBack, canForward }) => {
@@ -21,7 +20,6 @@ export function initUI() {
     $('#d-hist').hidden = !canBack && !canForward
     buildOutline(); if (fresh) loadFiles()
     html.classList.toggle('side', pref('sidebar', true))
-    stopSpeaking()
     onScroll()
     scroller.focus({ preventScroll: true })
   }
@@ -51,7 +49,6 @@ const COMMANDS = {
   } },
   look: { label: 'Aspetto e dimensione del testo', run: () => togglePop('look') },
   focus: { label: 'Modalità concentrazione', key: '⌘⇧F', run: () => { html.classList.toggle('focus'); $('#d-focus').classList.toggle('on', html.classList.contains('focus')); onScroll() } },
-  speak: { label: 'Leggi ad alta voce', key: '⌘⇧L', run: () => toggleSpeak() },
   dark: { label: 'Tema Grafite', run: () => setTheme('grafite') },
   light: { label: 'Tema Foglio bianco', run: () => setTheme('bianco') },
   wide: { label: 'Righe più larghe o più strette', run: () => { setPref('wide', !pref('wide', true)); refreshLook() } },
@@ -75,7 +72,6 @@ function dock() {
     b('d-pal', Search, 'Cerca ovunque  ⌘K', 'palette') +
     b('d-look', Type, 'Aspetto e testo', 'look') +
     b('d-focus', Focus, 'Concentrazione  ⌘⇧F', 'focus') +
-    b('d-speak', AudioLines, 'Leggi ad alta voce  ⌘⇧L', 'speak') +
     '<span id="d-hist"><span class="sep"></span>' + b('d-back', ArrowLeft, 'Indietro  ⌘[', 'back') + b('d-fwd', ArrowRight, 'Avanti  ⌘]', 'forward') + '</span>' +
     '<span class="sep"></span>' + b('d-edit', SquarePen, "Apri nell'editor  ⌘E", 'edit') +
     '<span id="d-left"></span>'
@@ -351,43 +347,7 @@ async function togglePop(name) {
   ui.themeChanged()
   const z = await native('zoom', { step: 0 }); if (z) $('#size-lbl').textContent = Math.round(z * 100) + '%'
 }
-function closePops() { $$('.pop.on').forEach(p => p.classList.remove('on')); $$('#dock button.on:not(#d-focus):not(#d-speak)').forEach(b => b.classList.remove('on')) }
-
-// ---------- Read aloud ----------
-// Google Chirp 3 HD through the app (the voice Atlas uses). Without the Google key the button is hidden.
-let speaking = false, audio = null
-function toggleSpeak() { speaking ? stopSpeaking() : startSpeaking() }
-async function startSpeaking() {
-  if (!await native('ttsReady')) return toast('Per la lettura ad alta voce serve la chiave Google')
-  const it = /\b(il|che|della|sono|per|una|non)\b/gi
-  const lang = (state.text.match(it) || []).length > state.words * .03 ? 'it-IT' : 'en-US'
-  const blocks = $$('#doc .blk').filter(b => b.textContent.trim() && !b.matches('.code, .mermaid, .table, figure'))
-  let i = blocks.findIndex(b => b.getBoundingClientRect().bottom > innerHeight * .25)
-  if (i < 0) i = 0
-  speaking = true; $('#d-speak').classList.add('on'); html.classList.add('reading')
-  const fetchVoice = b => b ? native('tts', { text: b.innerText.replace(/\s+/g, ' ').slice(0, 4500), lang }) : null
-  let ahead = fetchVoice(blocks[i])   // the next block is fetched while this one plays, so there is no gap
-  const next = async () => {
-    if (!speaking || i >= blocks.length) return stopSpeaking()
-    const b = blocks[i++], mp3 = await ahead
-    ahead = fetchVoice(blocks[i])
-    if (!speaking) return
-    if (!mp3) { toast('La voce Google non risponde'); return stopSpeaking() }
-    $$('#doc .speaking').forEach(x => x.classList.remove('speaking'))
-    b.classList.add('speaking')
-    glide(scroller.scrollTop + b.getBoundingClientRect().top - innerHeight / 2 + b.offsetHeight / 2)
-    audio = new Audio('data:audio/mpeg;base64,' + mp3)
-    audio.onended = next; audio.onerror = next
-    audio.play().catch(next)
-  }
-  next()
-}
-function stopSpeaking() {
-  speaking = false
-  audio?.pause(); audio = null
-  $('#d-speak')?.classList.remove('on'); html.classList.remove('reading')
-  $$('#doc .speaking').forEach(b => b.classList.remove('speaking'))
-}
+function closePops() { $$('.pop.on').forEach(p => p.classList.remove('on')); $$('#dock button.on:not(#d-focus)').forEach(b => b.classList.remove('on')) }
 
 // ---------- Toast ----------
 let toastT
@@ -571,7 +531,7 @@ function keys() {
       const i = e.key === 'j' ? (cur < 0 ? hs.length - 1 : cur) : Math.max(0, (cur < 0 ? hs.length : cur) - 2)
       if (hs[i]) glideTo(hs[i])
     }
-    if (e.key === 'Escape') { closePops(); closePalette(); closeFind(); stopSpeaking(); $('#lightbox').classList.remove('on'); $('#viewer').classList.remove('on'); html.classList.remove('focus'); $('#d-focus').classList.remove('on') }
+    if (e.key === 'Escape') { closePops(); closePalette(); closeFind(); $('#lightbox').classList.remove('on'); $('#viewer').classList.remove('on'); html.classList.remove('focus'); $('#d-focus').classList.remove('on') }
     if (e.key === 'ArrowLeft' && $('#lightbox.on.multi')) $('.lb-nav[data-d="-1"]').click()
     if (e.key === 'ArrowRight' && $('#lightbox.on.multi')) $('.lb-nav[data-d="1"]').click()
   })
