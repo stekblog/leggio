@@ -478,7 +478,12 @@ th[data-dir=desc]::after { content: ' ↓' }
 #seltool .dot::after { transition: transform .15s var(--ease), box-shadow .15s }
 #seltool .dot:hover::after { transform: scale(1.15) }
 #seltool .dot.on::after { box-shadow: 0 0 0 2.5px var(--raised), 0 0 0 4px var(--c) }
-.quietsel #doc ::selection { background: transparent }
+/* Selection in the text is drawn by us (write.js): as tall as the letters, not the whole line. */
+#doc :not(textarea)::selection { background: transparent }
+#doc { position: relative; z-index: 1 }
+#sel-layer { position: absolute; inset: 0; pointer-events: none; z-index: 0; transition: opacity .12s }
+#sel-layer i { position: absolute; border-radius: 4px; background: color-mix(in srgb, var(--accent) 34%, transparent) }
+.quietsel #sel-layer { opacity: 0 }
 #seltool [data-w] { position: relative }
 #seltool [data-w]::after { content: ''; position: absolute; left: 8px; right: 8px; bottom: 3px; height: 2px; border-radius: 1px; background: currentColor; transform: scaleX(0); transition: transform .22s var(--ease) }
 #seltool [data-w].tgt::after { transform: scaleX(1) }

@@ -60,6 +60,10 @@ export function initWrite() {
   }, { passive: true })
   scroller.addEventListener('mouseleave', hideGut)
   doc.after(gut)   // inside the scrolling page, so it moves with the text
+  const layer = document.createElement('div'); layer.id = 'sel-layer'; doc.before(layer)
+  let raf = 0
+  const paint = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; paintSelection(layer) }) }
+  document.addEventListener('selectionchange', paint); addEventListener('resize', paint)
   gut.addEventListener('click', e => {
     const g = e.target.closest('[data-g]'); if (!g || !cur) return
     const b = cur; hideGut(); openEditor(b, g.dataset.g === 'add')
@@ -87,6 +91,32 @@ function showTool(keep) {
   tool.querySelectorAll('[data-c]').forEach(d => d.classList.toggle('on', !!cur && rgb(d.dataset.c) === rgb(cur)))
   tool.classList.add('on'); gut.classList.remove('on')
   return true
+}
+
+// One soft rectangle per line of selected text, cut to the height of the letters (plus a hair).
+function paintSelection(layer) {
+  const s = getSelection()
+  if (!s.rangeCount || s.isCollapsed || document.activeElement?.tagName === 'TEXTAREA' || !doc.contains(s.getRangeAt(0).commonAncestorContainer)) return layer.replaceChildren()
+  const r = s.getRangeAt(0), base = layer.getBoundingClientRect(), out = []
+  const w = document.createTreeWalker(r.commonAncestorContainer.nodeType === 3 ? r.commonAncestorContainer.parentNode : r.commonAncestorContainer, NodeFilter.SHOW_TEXT)
+  for (let n = w.nextNode(); n; n = w.nextNode()) {
+    if (!r.intersectsNode(n) || !n.data.trim()) continue
+    const t = document.createRange(); t.selectNodeContents(n)
+    if (n === r.startContainer) t.setStart(n, r.startOffset)
+    if (n === r.endContainer) t.setEnd(n, r.endOffset)
+    for (const b of t.getClientRects()) if (b.width > 1) out.push([b.left, b.top, b.right, b.bottom])
+  }
+  // Pieces on the same line become one rectangle, so formatting inside the selection leaves no seams.
+  const lines = []
+  for (const q of out.sort((x, y) => x[1] - y[1] || x[0] - y[0])) {
+    const l = lines.find(z => Math.abs(z[1] + z[3] - q[1] - q[3]) < 12 && q[0] <= z[2] + 6)
+    if (l) { l[0] = Math.min(l[0], q[0]); l[1] = Math.min(l[1], q[1]); l[2] = Math.max(l[2], q[2]); l[3] = Math.max(l[3], q[3]) } else lines.push(q)
+  }
+  layer.replaceChildren(...lines.map(([l, t, r, b]) => {
+    const d = document.createElement('i')
+    d.style.cssText = `left:${l - base.left - 1}px;top:${t - base.top - 1}px;width:${r - l + 2}px;height:${b - t + 2}px`
+    return d
+  }))
 }
 
 // ---------- source helpers ----------
