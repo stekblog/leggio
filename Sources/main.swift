@@ -201,6 +201,12 @@ final class Reader: NSWindowController, NSWindowDelegate, WKNavigationDelegate {
             let ok = FileManager.default.fileExists(atPath: f.path)
             if ok { NSWorkspace.shared.activateFileViewerSelecting([f]) }
             reply(ok, nil)
+        case "write":
+            // Small edits made in the page. Refused if the file changed on disk since the page last read it, so nothing written elsewhere is lost.
+            guard let text = b["text"] as? String, let base = b["base"] as? String else { return reply(false, nil) }
+            let now = (try? Data(contentsOf: url)).map { String(decoding: $0, as: UTF8.self) }
+            guard now == base else { return reply(false, nil) }
+            do { try text.write(to: url, atomically: true, encoding: .utf8); reply(true, nil) } catch { reply(false, nil) }
         case "print": printPage(nil); reply(nil, nil)
         case "copy":
             NSPasteboard.general.clearContents()

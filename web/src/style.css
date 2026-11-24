@@ -122,16 +122,23 @@ button { font: inherit; color: inherit }
 .sec.folded .sec-body { display: none }
 .sec.folded h2 { color: var(--muted) }
 
-/* Lists */
-#doc ul, #doc ol { margin: 0 0 1.15em; padding-left: 1.4em }
-#doc li { margin: .35em 0; padding-left: .3em }
+/* Lists: markers are drawn by us so their position is known. Bullets: a dash, then dots.
+   Numbered and to-do lists get a guide line exactly under the parent's marker when they nest. */
+#doc ul, #doc ol { margin: 0 0 1.15em; padding-left: 1.6em; list-style: none }
+#doc li { position: relative; margin: .4em 0; padding-left: 0 }
 #doc li > p { margin-bottom: .4em }
-#doc li::marker { color: var(--muted) }
-#doc ol > li::marker { font-variant-numeric: tabular-nums; font-weight: 500 }
-#doc li > ul, #doc li > ol { margin: .3em 0 .5em }
-#doc .contains-task-list { list-style: none; padding-left: .1em }
+#doc li > ul, #doc li > ol { margin: .35em 0 .5em; position: relative }
+#doc ul:not(.contains-task-list) > li::before { content: '—'; position: absolute; left: -1.6em; width: 1.6em; color: var(--muted) }
+#doc li ul:not(.contains-task-list) > li::before { content: '·'; left: -1.1em; width: 1.1em; font-weight: 700; color: var(--text) }
+#doc ol { counter-reset: n }
+#doc ol > li { counter-increment: n }
+#doc ol > li::before { content: counter(n) '.'; position: absolute; left: -1.6em; width: 1.15em; text-align: right; color: var(--muted); font-weight: 500; font-variant-numeric: tabular-nums }
+#doc ol > li > :is(ul, ol)::before, #doc .task-list-item > .contains-task-list::before { content: ''; position: absolute; top: .15em; bottom: .15em; width: 1.5px; border-radius: 1px; background: color-mix(in srgb, var(--accent) 35%, var(--line-strong)) }
+#doc ol > li > :is(ul, ol)::before { left: -1.05em }
+#doc .contains-task-list { padding-left: .1em }
+#doc .task-list-item > .contains-task-list { padding-left: 1.75em; margin: .35em 0 .2em }
+#doc .task-list-item > .contains-task-list::before { left: .5em }
 #doc .task-list-item { padding-left: 0 }
-#doc .task-list-item::marker { content: '' }
 #doc .task-list-item label { display: flex; gap: .7em; align-items: baseline }
 #doc .task-list-item-checkbox { appearance: none; flex: none; width: 1.05em; height: 1.05em; margin: 0; border: 1.5px solid var(--line-strong); border-radius: 50%; transform: translateY(.17em); position: relative }
 #doc .task-list-item-checkbox:checked { background: var(--text); border-color: var(--text) }
@@ -167,22 +174,29 @@ button { font: inherit; color: inherit }
 
 /* Tables: a closed box, ruled like a Numbers sheet, compact rows */
 .table { position: relative; margin: 1.6em 0 2em }
-.tbl-scroll { overflow-x: auto; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--surface) }
+.tbl-scroll { overflow-x: auto; border: 1px solid var(--line-strong); border-radius: 14px; background: var(--surface) }
+/* Other table looks, picked in Aspetto: "Righe" (hairlines only) and "Rivista" (strong rule under the header, roomy rows). */
+.tb-righe .tbl-scroll, .tb-rivista .tbl-scroll { border: 0; border-radius: 0; background: none }
+.tb-righe #doc th, .tb-rivista #doc th { background: none; padding-left: 0; color: var(--muted) }
+.tb-righe #doc td, .tb-rivista #doc td { padding-left: 0 }
+.tb-righe #doc tbody tr:nth-child(even) td, .tb-rivista #doc tbody tr:nth-child(even) td { background: none }
+.tb-righe #doc td:first-child { font-weight: 500 }
+.tb-rivista #doc th { border-bottom: 2px solid var(--text); color: var(--text); font-size: 12.5px }
+.tb-rivista #doc td { padding-top: 14px; padding-bottom: 14px; font-size: 14.5px }
 .tbl-tools { position: absolute; right: 0; bottom: 100%; padding-bottom: 6px; display: flex; gap: 4px; opacity: 0; transition: opacity .2s }
 .table:hover .tbl-tools { opacity: 1 }
 .tbl-tools button { font: 500 11.5px/1 var(--sans); padding: 5px 9px; border-radius: 7px; border: 0; background: transparent; color: var(--muted); cursor: pointer }
 .tbl-tools button:hover { color: var(--text); background: var(--surface) }
 #doc table, #viewer table { border-collapse: collapse; width: 100%; font-size: 13.5px; line-height: 1.45; font-variant-numeric: tabular-nums }
-#doc th, #viewer th { font: 600 11.5px/1.3 var(--sans); letter-spacing: .01em; color: var(--muted); text-align: left; padding: 10px 14px; background: var(--raised); border-bottom: 1px solid var(--line-strong); border-right: 1px solid var(--line); white-space: nowrap; user-select: none }
+#doc th, #viewer th { font: 600 11.5px/1.3 var(--sans); letter-spacing: .01em; color: var(--text); text-align: left; padding: 10px 14px; background: color-mix(in srgb, var(--accent) 10%, var(--raised)); border-bottom: 1px solid var(--line-strong); white-space: nowrap; user-select: none }
 th.sortable { cursor: pointer; transition: color .2s }
 th.sortable:hover { color: var(--text) }
 th[data-dir]::after { content: ' ↑'; color: var(--text) }
 th[data-dir=desc]::after { content: ' ↓' }
-#doc td, #viewer td { padding: 10px 14px; border-bottom: 1px solid var(--line); border-right: 1px solid var(--line); vertical-align: top }
-#doc th:last-child, #doc td:last-child, #viewer th:last-child, #viewer td:last-child { border-right: 0 }
+#doc td, #viewer td { padding: 10px 14px; border-bottom: 1px solid var(--line); vertical-align: top }
 #doc tr:last-child td, #viewer tr:last-child td { border-bottom: 0 }
 #doc tbody tr:nth-child(even) td, #viewer tbody tr:nth-child(even) td { background: color-mix(in srgb, var(--text) 1.8%, transparent) }
-#doc td:first-child, #viewer td:first-child { color: var(--text); font-weight: 500; background: color-mix(in srgb, var(--text) 2.5%, transparent) }
+#doc td:first-child, #viewer td:first-child { color: var(--text); font-weight: 600 }
 #doc tbody tr:hover td, #viewer tbody tr:hover td { background: color-mix(in srgb, var(--accent) 6%, transparent) }
 #doc .num, #viewer .num { text-align: right; white-space: nowrap }
 #doc td code { font-size: .86em; overflow-wrap: anywhere }
@@ -448,9 +462,35 @@ th[data-dir=desc]::after { content: ' ↓' }
 #viewer table { width: auto; min-width: min(900px, 90vw); font-size: 15.5px }
 
 /* Print / PDF: white, no app chrome */
+/* ====================== Writing ====================== */
+.page { position: relative }
+#seltool { position: fixed; z-index: 60; display: flex; align-items: center; gap: 2px; padding: 4px; border-radius: 12px; transform: translate(-50%, -100%) translateY(6px); opacity: 0; pointer-events: none;
+  background: var(--raised); border: 1px solid var(--line-strong); box-shadow: var(--shadow); transition: opacity .15s, transform .2s var(--ease) }
+#seltool.on { opacity: 1; transform: translate(-50%, -100%); pointer-events: auto }
+#seltool button { width: 30px; height: 30px; display: grid; place-items: center; border: 0; border-radius: 8px; background: none; color: var(--muted); cursor: pointer }
+#seltool button:hover { background: var(--surface); color: var(--text) }
+#seltool .dot { width: 22px; height: 22px; margin: 0 1px }
+#seltool .dot::after { content: ''; width: 13px; height: 13px; border-radius: 50%; background: var(--c) }
+#seltool .sep { width: 1px; height: 18px; margin: 0 4px; background: var(--line-strong) }
+#gutter { position: absolute; z-index: 5; display: flex; flex-direction: column; gap: 2px; transform: translateY(-50%); opacity: 0; pointer-events: none; transition: opacity .2s, top .25s var(--ease) }
+#gutter.on { opacity: 1; pointer-events: auto }
+#gutter button { width: 26px; height: 26px; display: grid; place-items: center; border: 0; border-radius: 7px; background: none; color: var(--muted); cursor: pointer; opacity: .55; transition: opacity .2s, background .2s }
+#gutter button:hover { opacity: 1; background: var(--surface); color: var(--text) }
+.editor { margin: .6em 0 1.4em; border-radius: 12px; border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--line-strong)); background: var(--surface);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 10%, transparent) }
+.editor textarea { display: block; width: 100%; min-height: 3.2em; resize: none; border: 0; outline: 0; background: none; color: var(--text); padding: 14px 16px 6px;
+  font: 15px/1.6 var(--mono); tab-size: 2 }
+.editor textarea::placeholder { color: var(--muted); opacity: .7 }
+.ed-bar { display: flex; align-items: center; gap: 6px; padding: 6px 8px 8px 16px; font-size: 11.5px; color: var(--muted) }
+.ed-bar span { flex: 1 }
+.ed-bar button { padding: 6px 12px; border: 0; border-radius: 8px; background: none; color: var(--muted); font: 500 12px var(--sans); cursor: pointer }
+.ed-bar button:hover { color: var(--text); background: var(--line) }
+.ed-bar .ok { background: var(--accent); color: #0b0c0e }
+.ed-bar .ok:hover { background: var(--accent); filter: brightness(1.1); color: #0b0c0e }
+
 @media print { #rim { display: none }
   :root, html.light { --bg: #fff; --text: #111; --body: #222; --surface: #f5f5f7; --muted: #666; --line: #e5e5e5; --line-strong: #ccc; --sw: 0px }
-  #side, #dock, #bg, #find, #palette, .pop, #toast, #tip, .cover, .fold, .tbl-tools, .code-hd button { display: none !important }
+  #side, #dock, #bg, #seltool, #gutter, #find, #palette, .pop, #toast, #tip, .cover, .fold, .tbl-tools, .code-hd button { display: none !important }
   body { height: auto; overflow: visible } #panel { position: static; overflow: visible; border: 0; box-shadow: none; border-radius: 0 }
   .page { padding: 0 }
   .head > *, #doc .blk { animation: none !important; opacity: 1 !important }

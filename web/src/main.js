@@ -1,6 +1,7 @@
 import MarkdownIt from 'markdown-it'
 import footnote from 'markdown-it-footnote'
 import tasks from 'markdown-it-task-lists'
+import mark from 'markdown-it-mark'
 import alerts from 'markdown-it-github-alerts'
 import anchor from 'markdown-it-anchor'
 import katexPlugin from '@vscode/markdown-it-katex'
@@ -21,10 +22,14 @@ export const slug = s => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, ''
 
 export const md = new MarkdownIt({ html: true, linkify: true, typographer: true })
   .use(footnote)
+  .use(mark)
   .use(tasks, { label: true })
   .use(alerts, { titles: { note: 'Nota', tip: 'Suggerimento', important: 'Importante', warning: 'Attenzione', caution: 'Pericolo' } })
   .use(anchor, { slugify: slug })
   .use(katexPlugin.default || katexPlugin, { throwOnError: false })
+
+// Top-level blocks remember their source lines (data-l="start-end"), so a block can be edited or a passage marked in the file itself.
+md.core.ruler.push('src_lines', st => { for (const t of st.tokens) if (t.map && t.level === 0 && t.nesting === 1) t.attrSet('data-l', t.map.join('-')) })
 
 md.renderer.rules.footnote_caption = (tokens, i) => String(tokens[i].meta.id + 1) + (tokens[i].meta.subId > 0 ? ':' + tokens[i].meta.subId : '')
 md.renderer.rules.fence = (tokens, i) => {
@@ -36,7 +41,7 @@ md.renderer.rules.fence = (tokens, i) => {
   catch { body = esc(src) }
   const lines = splitLines(body)
   const file = info.slice(1).join(' ').replace(/^title=/, '').replace(/^["']|["']$/g, '')
-  return `<div class="code${lines.length > 4 ? ' numbered' : ''}"><div class="code-hd"><span class="lang">${esc(lang || 'testo')}</span>${file ? `<span class="file">${esc(file)}</span>` : ''}<button class="wrap" type="button">A capo</button><button class="copy" type="button">Copia</button></div><pre><code>${lines.map(l => `<span class="ln">${l}</span>`).join('')}</code></pre></div>`
+  return `<div class="code${lines.length > 4 ? ' numbered' : ''}"${t.map && t.level === 0 ? ` data-l="${t.map.join('-')}"` : ''}><div class="code-hd"><span class="lang">${esc(lang || 'testo')}</span>${file ? `<span class="file">${esc(file)}</span>` : ''}<button class="wrap" type="button">A capo</button><button class="copy" type="button">Copia</button></div><pre><code>${lines.map(l => `<span class="ln">${l}</span>`).join('')}</code></pre></div>`
 }
 
 // One <span class="ln"> per line; highlight spans that cross a newline are closed and reopened.
@@ -73,6 +78,7 @@ export function refreshLook() {
   applyLook(state.context, pref('theme', 'grafite'), pref('backdrop', 'grafite'), pref('accent', ''))
   fluid.on = pref('motion', true); document.documentElement.classList.toggle('still', !fluid.on); fluid.drawn = false
   document.documentElement.style.setProperty('--measure', pref('wide', true) ? '820px' : '680px')
+  for (const t of ['righe', 'rivista']) document.documentElement.classList.toggle('tb-' + t, pref('tables', 'scheda') === t)
   ui.themeChanged()
   clearTimeout(refreshLook.t)
   refreshLook.t = setTimeout(renderMermaid, 200)
@@ -91,12 +97,13 @@ window.leggio = {
   render(a) {
     const fresh = a.fresh || state.first
     const keepY = scroller.scrollTop
-    Object.assign(state, { prefs: a.prefs || state.prefs, path: a.path || '', name: a.name || '', text: a.text })
+    Object.assign(state, { prefs: a.prefs || state.prefs, path: a.path || '', name: a.name || '', text: a.text, last: a })
     const b = document.querySelector('base') || document.head.appendChild(document.createElement('base'))
     b.href = a.base
 
     let fm = null
-    const text = a.text.replace(/^---\r?\n([\s\S]*?)\r?\n---\r?\n/, (_, y) => { fm = y; return '' })
+    state.fmLines = 0
+    const text = a.text.replace(/^---\r?\n([\s\S]*?)\r?\n---\r?\n/, (m, y) => { fm = y; state.fmLines = m.split('\n').length - 1; return '' })
     const fmTitle = fm && (fm.match(/^title:\s*["']?(.+?)["']?\s*$/m) || [])[1]
     state.words = text.split(/\s+/).filter(Boolean).length
     state.context = detectContext(text, state.path)
@@ -165,6 +172,7 @@ function pickCover() {
 }
 
 function polish() {
+  doc.querySelectorAll('ol[start]').forEach(o => { o.style.counterReset = `n ${o.start - 1}` })
   // Each h2 opens a section that can be folded.
   ;[...doc.querySelectorAll(':scope > h2')].forEach(h => {
     const sec = document.createElement('section'); sec.className = 'sec'

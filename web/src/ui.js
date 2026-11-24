@@ -1,17 +1,18 @@
 // Everything you click or press: dock, sidebar, ⌘K palette, popovers, reading tools.
 import { createElement, PanelLeft, Search, Type, Focus, AudioLines, ArrowLeft, ArrowRight, SquarePen, Minus, Plus, FileText, Hash, Sparkles, CornerDownLeft } from 'lucide'
+import { initWrite } from './write.js'
 import { state, pref, setPref, native, esc, md, refreshLook, setTheme, scroller, BACKDROPS, THEMES, fieldColors } from './main.js'
 
 const $ = s => document.querySelector(s)
 const $$ = s => [...document.querySelectorAll(s)]
-const icon = (node, size = 17) => { const e = createElement(node); e.setAttribute('width', size); e.setAttribute('height', size); e.setAttribute('stroke-width', 1.7); return e.outerHTML }
+export const icon = (node, size = 17) => { const e = createElement(node); e.setAttribute('width', size); e.setAttribute('height', size); e.setAttribute('stroke-width', 1.7); return e.outerHTML }
 const html = document.documentElement
 const doc = $('#doc')
 
 export const ui = { rendered() {}, themeChanged() {}, cmd() {}, toast() {}, findNext() {} }
 
 export function initUI() {
-  dock(); sidebar(); palette(); popovers(); reading(); clicks(); finder(); keys()
+  dock(); sidebar(); palette(); popovers(); reading(); clicks(); finder(); keys(); initWrite()
   scroller.addEventListener('scroll', onScroll, { passive: true })
   addEventListener('resize', onScroll)
   ui.rendered = ({ fresh, canBack, canForward }) => {
@@ -30,6 +31,7 @@ export function initUI() {
     const acc = pref('accent', '')
     $('#pop-look [data-acc]').classList.toggle('sel', !acc)
     placeKnob(acc || getComputedStyle(html).getPropertyValue('--accent').trim())
+    $$('#pop-look [data-tb]').forEach(b => b.classList.toggle('sel', b.dataset.tb === pref('tables', 'scheda')))
     $$('#pop-look [data-bd]').forEach(b => b.classList.toggle('sel', b.dataset.bd === pref('backdrop', 'grafite')))
   }
   ui.cmd = name => COMMANDS[name]?.run()
@@ -304,6 +306,8 @@ function popovers() {
     <div class="swatches">${Object.entries(BACKDROPS).map(fieldSw).join('')}</div>
     <div class="pop-h">Dimensione del testo</div>
     <div class="seg"><button data-size="-1" type="button">${icon(Minus, 14)}</button><span id="size-lbl">100%</span><button data-size="1" type="button">${icon(Plus, 14)}</button></div>
+    <div class="pop-h">Tabelle</div>
+    <div class="seg"><button data-tb="scheda" type="button">Scheda</button><button data-tb="righe" type="button">Righe</button><button data-tb="rivista" type="button">Rivista</button></div>
     <div class="pop-h">Righe</div>
     <div class="seg two"><button data-wide="0" type="button">Comode</button><button data-wide="1" type="button">Larghe</button></div>
     <button id="motion" class="toggle" data-cmd="motion" type="button"><span>Sfondo in movimento</span><i></i></button>`
@@ -324,6 +328,7 @@ function popovers() {
     if (bd) { setPref('backdrop', bd.dataset.bd); refreshLook() }
     if (s) { const z = await native('zoom', { step: +s.dataset.size }); if (z) $('#size-lbl').textContent = Math.round(z * 100) + '%' }
     if (w) { setPref('wide', w.dataset.wide === '1'); refreshLook() }
+    const tb = e.target.closest('[data-tb]'); if (tb) { setPref('tables', tb.dataset.tb); refreshLook() }
     ui.themeChanged()
   })
 }
@@ -561,7 +566,7 @@ window.leggioFind = openFind // the app calls this after opening a palette searc
 // ---------- Keys without modifiers ----------
 function keys() {
   addEventListener('keydown', e => {
-    if (e.target.closest('input') || e.metaKey || e.ctrlKey || e.altKey) return
+    if (e.target.closest('input, textarea') || e.metaKey || e.ctrlKey || e.altKey) return
     const hs = $$('#doc h2, #doc h3')
     const cur = hs.findIndex(h => h.getBoundingClientRect().top > 80)
     if (e.key === 'j' || e.key === 'k') {
