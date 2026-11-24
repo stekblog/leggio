@@ -28,6 +28,7 @@ export function initChat() {
       <div class="seg"><button data-p="anthropic" type="button">Claude</button><button data-p="openai" type="button">Locale o altro</button></div>
       <label class="f url"><span>Indirizzo</span><input name="url" placeholder="http://localhost:11434/v1" spellcheck="false"><small>Ollama: localhost:11434/v1 · LM Studio: localhost:1234/v1</small></label>
       <label class="f"><span>Modello</span><select name="model"></select><small class="modelhint"></small></label>
+      <label class="f"><span>Le tue regole per l'IA</span><textarea name="rules" rows="3" placeholder="Es. rispondi in modo informale, usa esempi di elettronica"></textarea><small>Valgono in ogni chat, insieme a quelle di Leggio: andare al punto, scrivere semplice, niente muri di testo.</small></label>
       <label class="f"><span>Chiave API</span><input name="key" type="password" spellcheck="false" autocomplete="off"><small class="keyhint"></small></label>
       <button class="done" type="button">Fatto</button>
     </div>
@@ -83,6 +84,7 @@ function settingsUI() {
     if (p) { setPref('chatProvider', p.dataset.p); fillSettings() }
     if (e.target.closest('.done')) showSettings(false)
   })
+  s.querySelector('[name=rules]').addEventListener('change', e => setPref('chatRules', e.target.value))
   s.querySelector('[name=url]').addEventListener('change', e => { setPref('chatUrl', e.target.value.trim()); fillModels() })
   s.querySelector('[name=model]').addEventListener('change', e => { setPref('chatModel_' + provider(), e.target.value); draw() })
   s.querySelector('[name=key]').addEventListener('change', async e => {
@@ -94,6 +96,7 @@ async function fillSettings() {
   s.querySelectorAll('[data-p]').forEach(b => b.classList.toggle('sel', b.dataset.p === p))
   s.querySelector('.url').hidden = p !== 'openai'
   s.querySelector('[name=url]').value = pref('chatUrl', '')
+  s.querySelector('[name=rules]').value = pref('chatRules', '')
   const has = await native('keyHas', { account: p })
   s.querySelector('[name=key]').placeholder = has ? '•••••••• salvata' : p === 'anthropic' ? 'sk-ant-…' : 'facoltativa per i modelli locali'
   s.querySelector('.keyhint').textContent = has ? 'Sta nel Portachiavi del Mac. Scrivine una nuova per cambiarla, vuota per toglierla.' : 'Resta nel Portachiavi del Mac, non nei file di Leggio.'
@@ -119,17 +122,29 @@ function showSettings(on) { box.querySelector('.settings').hidden = !on; box.cla
 const EDIT = /<edit>\s*<find>([\s\S]*?)<\/find>\s*<replace>([\s\S]*?)<\/replace>\s*<\/edit>/g
 const trimNl = s => s.replace(/^\n/, '').replace(/\n$/, '')
 
+// Built-in rules for everyone, then the reader's own rules from the settings.
+const RULES = `How to answer:
+- Get to the point. Lead with the answer, then only the detail that helps understanding.
+- Plain words. When a technical term is needed, explain it in a few words.
+- Detailed where it matters, short everywhere else. Never a wall of text: short paragraphs, a list when it really helps.
+- The goal is that the reader understands. If something is uncertain, say so in one line.
+- Reply in the language the user writes in. Format in Markdown.
+- The open file is the document below. If the user calls it "the pdf", "the note", "the file" or similar, they mean this document: don't correct them.`
+
 function system() {
-  return `Sei l'assistente dentro Leggio, un lettore di file Markdown sul Mac. Rispondi in italiano, breve e chiaro, partendo dal documento qui sotto. Formatta in Markdown.
+  const own = pref('chatRules', '').trim()
+  return `You are the assistant inside Leggio, a Markdown reader for the Mac. Answer from the document below.
 
-Quando l'utente chiede di cambiare il documento, spiega in una frase cosa cambi e poi scrivi ogni modifica così:
+${RULES}${own ? `\n\nThe reader's own rules (they come first):\n${own}` : ''}
+
+When the user asks to change the document, say in one sentence what you change, then write each change like this:
 <edit>
-<find>testo copiato esattamente dal documento, abbastanza lungo da comparire una sola volta</find>
-<replace>il testo che lo sostituisce</replace>
+<find>text copied exactly from the document, long enough to appear only once</find>
+<replace>the text that replaces it</replace>
 </edit>
-Per aggiungere, metti in <find> la riga dopo cui aggiungere e in <replace> quella riga seguita dal testo nuovo. Per togliere, lascia <replace> vuoto. Non riscrivere tutto il documento: cambia solo i pezzi necessari. Rispetta lo stile Markdown che il file usa già.
+To add, put the line after which to add in <find> and that same line followed by the new text in <replace>. To remove, leave <replace> empty. Never rewrite the whole document: change only the pieces needed. Keep the Markdown style the file already uses.
 
-Documento «${state.name}»:
+Document «${state.name}»:
 <document>
 ${state.text}
 </document>`

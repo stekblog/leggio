@@ -590,6 +590,8 @@ th[data-dir=desc]::after { content: ' ↓' }
 #chat .settings[hidden], #chat .settings .url[hidden] { display: none }
 #chat .f { display: block; margin-top: 12px; font-size: 12px; color: var(--muted) }
 #chat .f span { display: block; margin-bottom: 5px }
+#chat .f textarea { width: 100%; resize: vertical; padding: 8px 10px; border-radius: 9px; border: 1px solid var(--line-strong); background: var(--surface); color: var(--text); font: 13px/1.45 var(--sans); outline: none }
+#chat .f textarea:focus { border-color: var(--accent) }
 #chat .f input, #chat .f select { width: 100%; padding: 8px 10px; border-radius: 9px; border: 1px solid var(--line-strong); background: var(--surface); color: var(--text); font: 13px var(--sans); outline: none }
 #chat .f select { appearance: none; cursor: pointer; padding-right: 28px; background: var(--surface) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' fill='none' stroke='%238a8f98' stroke-width='1.8'%3E%3Cpath d='M3 4.5 6 7.5 9 4.5'/%3E%3C/svg%3E") no-repeat right 10px center }
 #chat .f input:focus, #chat .f select:focus { border-color: var(--accent) }
