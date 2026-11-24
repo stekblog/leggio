@@ -147,7 +147,7 @@ function pairs(src, K) {
 }
 // mode "add" (also used to change a colour) or "remove". The passage first grows over any mark of the same kind it
 // overlaps, then those marks are dropped and, for "add", one clean mark wraps the whole: never nested, never interleaved.
-function markSelection(kind, mode, value) {
+async function markSelection(kind, mode, value) {
   let info = selInfo(getSelection())
   if (!info && last) { reselect(last); info = selInfo(getSelection()) }
   if (!info) return
@@ -157,6 +157,13 @@ function markSelection(kind, mode, value) {
   if (!m) return ui.toast('Questo pezzo non si riesce a trovare nel file')
   let i = m.index, j = i + m[0].length, grew = true
   const ps = pairs(src, K)
+  // Animation: remember the colour it had (so the new one slides from it); a removed mark fades out before the redraw.
+  const rng = getSelection().rangeCount ? getSelection().getRangeAt(0) : null
+  const touched = rng ? [...blk.querySelectorAll(SEL[kind])].filter(el => rng.intersectsNode(el)) : []
+  touched.forEach(el => el.classList.remove('just', 'shift'))   // an animation still running would report its start colour
+  const from = touched[0] && PROP[kind] ? getComputedStyle(touched[0])[PROP[kind]] : ''
+  const done = () => { reselect(info); if (mode !== 'remove') flash(kind, from) }
+  if (mode === 'remove' && touched.length) { touched.forEach(el => el.classList.add('leaving')); await new Promise(r => setTimeout(r, 140)) }
   if (mode === 'recolor') {
     // Only the marks the passage touches change colour; their extent stays as it is.
     let out = src
@@ -166,14 +173,25 @@ function markSelection(kind, mode, value) {
     }
     L.splice(a, b - a, ...out.split('\n'))
     quietUntil = Date.now() + 600
-    return save(L.join('\n')).then(() => reselect(info))
+    return save(L.join('\n')).then(done)
   }
   while (grew) { grew = false; for (const [o, c] of ps) if (o < j && c > i && (o < i || c > j)) { i = Math.min(i, o); j = Math.max(j, c); grew = true } }
   const inner = src.slice(i, j).replace(K.tok, '')
   const out = src.slice(0, i) + (mode === 'remove' ? inner : K.open(value) + inner + K.close(value)) + src.slice(j)
   L.splice(a, b - a, ...out.split('\n'))
   quietUntil = Date.now() + 600
-  save(L.join('\n')).then(() => reselect(info))
+  save(L.join('\n')).then(done)
+}
+const SEL = { '==': 'mark', '**': 'strong', u: 'u', color: 'span[style*="color"]' }
+const PROP = { '==': 'backgroundColor', u: 'textDecorationColor', color: 'color' }
+function flash(kind, from) {
+  const s = getSelection(), blk = s.rangeCount && selBlock(s); if (!blk) return
+  const r = s.getRangeAt(0)
+  for (const el of blk.querySelectorAll(SEL[kind])) if (r.intersectsNode(el)) {
+    if (from) el.style.setProperty('--from', from)
+    el.classList.add(from ? 'shift' : 'just')
+    el.addEventListener('animationend', () => el.classList.remove('shift', 'just'), { once: true })
+  }
 }
 // After the page is redrawn, select the same passage again so the toolbar stays on it.
 function reselect({ start, txt, k }) {
@@ -213,7 +231,9 @@ function openEditor(blk, add) {
     const M = lines()
     if (add) { if (!v) return closeEditor(); M.splice(b, 0, '', ...v.split('\n')); if ((M[b + 1 + v.split('\n').length] ?? '').trim()) M.splice(b + 1 + v.split('\n').length, 0, '') }
     else M.splice(a, b - a, ...(v ? [...v.split('\n'), ...Array(tail).fill('')] : []))
+    const at = (add ? b + 1 : a) - state.fmLines   // where the new or edited block starts, to bring it in
     closeEditor(); save(M.join('\n'), add ? 'Aggiunto al file' : v ? 'Salvato nel file' : 'Tolto dal file')
+      .then(() => doc.querySelector(`[data-l^="${at}-"]`)?.classList.add('blk-in'))
   }
   ed.addEventListener('click', e => { const x = e.target.closest('[data-x]'); if (x) x.dataset.x === 'ok' ? done() : closeEditor() })
   ta.addEventListener('keydown', e => {

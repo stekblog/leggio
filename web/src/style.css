@@ -465,10 +465,11 @@ th[data-dir=desc]::after { content: ' ↓' }
 /* Print / PDF: white, no app chrome */
 /* ====================== Writing ====================== */
 .page { position: relative }
-#seltool { position: fixed; z-index: 60; display: flex; align-items: center; gap: 2px; padding: 4px; border-radius: 12px; transform: translate(-50%, -100%) translateY(6px); opacity: 0; pointer-events: none;
+#seltool { position: fixed; z-index: 60; display: flex; align-items: center; gap: 2px; padding: 4px; border-radius: 12px; transform: translate(-50%, -100%) translateY(6px) scale(.96); transform-origin: 50% 100%; opacity: 0; pointer-events: none;
   background: var(--raised); border: 1px solid var(--line-strong); box-shadow: var(--shadow); transition: opacity .15s, transform .2s var(--ease) }
-#seltool.on { opacity: 1; transform: translate(-50%, -100%); pointer-events: auto }
-#seltool button { width: 30px; height: 30px; display: grid; place-items: center; border: 0; border-radius: 8px; background: none; color: var(--muted); cursor: pointer }
+#seltool.on { opacity: 1; transform: translate(-50%, -100%) scale(1); pointer-events: auto }
+#seltool button { width: 30px; height: 30px; display: grid; place-items: center; border: 0; border-radius: 8px; background: none; color: var(--muted); cursor: pointer; transition: background .18s, color .18s, transform .14s var(--ease) }
+#seltool button:active { transform: scale(.86) }
 #seltool button:hover { background: var(--surface); color: var(--text) }
 #seltool .dot { width: 22px; height: 22px; margin: 0 1px }
 #seltool .dot::after { content: ''; width: 13px; height: 13px; border-radius: 50%; background: var(--c) }
@@ -478,8 +479,38 @@ th[data-dir=desc]::after { content: ' ↓' }
 #seltool .dot:hover::after { transform: scale(1.15) }
 #seltool .dot.on::after { box-shadow: 0 0 0 2.5px var(--raised), 0 0 0 4px var(--c) }
 .quietsel #doc ::selection { background: transparent }
-#seltool button.tgt { position: relative }
-#seltool button.tgt::after { content: ''; position: absolute; left: 8px; right: 8px; bottom: 3px; height: 2px; border-radius: 1px; background: currentColor }
+#seltool [data-w] { position: relative }
+#seltool [data-w]::after { content: ''; position: absolute; left: 8px; right: 8px; bottom: 3px; height: 2px; border-radius: 1px; background: currentColor; transform: scaleX(0); transition: transform .22s var(--ease) }
+#seltool [data-w].tgt::after { transform: scaleX(1) }
+#seltool .dot.on::after { animation: pop .28s var(--ease) }
+@keyframes pop { 40% { transform: scale(1.28) } }
+/* Marks being written: the new one comes in, a changed one slides from its old colour, a removed one fades before it goes. */
+#doc mark.just { animation: mk-in .32s var(--ease) }
+@keyframes mk-in { from { background-color: transparent; box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 45%, transparent) } 60% { box-shadow: 0 0 0 5px transparent } }
+#doc mark.shift { animation: bg-from .3s var(--ease) }
+@keyframes bg-from { from { background-color: var(--from) } }
+#doc u.just { animation: u-in .3s var(--ease) }
+@keyframes u-in { from { text-decoration-color: transparent; text-underline-offset: .55em } }
+#doc u.shift { animation: dc-from .3s var(--ease) }
+@keyframes dc-from { from { text-decoration-color: var(--from) } }
+#doc span.just { animation: c-in .3s var(--ease) }
+@keyframes c-in { from { color: var(--text) } }
+#doc span.shift { animation: c-from .3s var(--ease) }
+@keyframes c-from { from { color: var(--from) } }
+#doc strong.just { animation: b-in .25s var(--ease) }
+@keyframes b-in { from { font-weight: 400 } }
+#doc mark.leaving { transition: background-color .14s, box-shadow .14s; background-color: transparent }
+#doc u.leaving { transition: text-decoration-color .14s; text-decoration-color: transparent }
+#doc span.leaving { transition: color .14s; color: var(--body) !important }
+#doc strong.leaving { transition: font-weight .14s; font-weight: 400 }
+#gutter.on button { animation: gut-in .2s var(--ease) both }
+#gutter.on button + button { animation-delay: .03s }
+@keyframes gut-in { from { opacity: 0; transform: scale(.7) } }
+.editor { animation: ed-in .24s var(--ease) }
+@keyframes ed-in { from { opacity: 0; transform: translateY(-6px) scale(.99) } }
+.blk-in { animation: blk-in .34s var(--ease) }
+@keyframes blk-in { from { opacity: .15; transform: translateY(6px) } }
+@media (prefers-reduced-motion: reduce) { #seltool, #seltool *, #seltool *::after, #doc .just, #doc .shift, #gutter button, .editor, .blk-in { animation: none !important; transition: none !important } }
 #seltool .sep { width: 1px; height: 18px; margin: 0 4px; background: var(--line-strong) }
 #gutter { position: absolute; z-index: 5; display: flex; flex-direction: column; gap: 2px; transform: translateY(-50%); opacity: 0; pointer-events: none; transition: opacity .12s }
 #gutter.on { opacity: 1; pointer-events: auto }
