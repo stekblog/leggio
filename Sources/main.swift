@@ -43,6 +43,7 @@ final class Reader: NSWindowController, NSWindowDelegate, WKNavigationDelegate {
     private var back: [URL] = [], forward: [URL] = []
     private var modified: Date?
     private var poll: Timer?
+    private var chats: [String: Task<Void, Never>] = [:]
     private var pageReady = false
     private var pending: (fresh: Bool, anchor: String?, find: String?) = (true, nil, nil)
 
@@ -207,6 +208,19 @@ final class Reader: NSWindowController, NSWindowDelegate, WKNavigationDelegate {
             let now = (try? Data(contentsOf: url)).map { String(decoding: $0, as: UTF8.self) }
             guard now == base else { return reply(false, nil) }
             do { try text.write(to: url, atomically: true, encoding: .utf8); reply(true, nil) } catch { reply(false, nil) }
+        case "keySet":
+            Keys.set(b["account"] as? String ?? "", b["key"] as? String ?? ""); reply(true, nil)
+        case "keyHas":
+            reply(Keys.get(b["account"] as? String ?? "") != nil, nil)
+        case "chat":
+            let id = b["id"] as? String ?? ""
+            chats[id] = Task { [weak self] in
+                await Chat.run(b) { event in DispatchQueue.main.async { self?.js("leggioChat.on(\(Chat.json(event)))") } }
+                DispatchQueue.main.async { self?.chats[id] = nil }
+            }
+            reply(true, nil)
+        case "chatStop":
+            chats[b["id"] as? String ?? ""]?.cancel(); reply(nil, nil)
         case "print": printPage(nil); reply(nil, nil)
         case "copy":
             NSPasteboard.general.clearContents()
@@ -376,6 +390,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         _ = sub("Vista", [
             page("Barra laterale", "sidebar", "b"),
             page("Concentrazione", "focus", "f", [.command, .shift]),
+            page("Chat con l'IA", "chat", "j"),
             .separator(),
             page("Scegli tema…", "theme"),
             page("Tema successivo", "nextTheme", "t"),
@@ -410,3 +425,91 @@ app.delegate = delegate
 app.setActivationPolicy(.regular)
 app.run()
 
+
+// API keys for the chat live in the login Keychain, never in the page or in the prefs.
+enum Keys {
+    private static func query(_ account: String) -> [String: Any] {
+        [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: "it.stek.leggio.chat", kSecAttrAccount as String: account]
+    }
+    static func set(_ account: String, _ value: String) {
+        SecItemDelete(query(account) as CFDictionary)
+        guard !value.isEmpty else { return }
+        var q = query(account); q[kSecValueData as String] = Data(value.utf8)
+        SecItemAdd(q as CFDictionary, nil)
+    }
+    static func get(_ account: String) -> String? {
+        var q = query(account); q[kSecReturnData as String] = true; q[kSecMatchLimit as String] = kSecMatchLimitOne
+        var out: CFTypeRef?
+        guard SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess, let d = out as? Data else { return nil }
+        return String(decoding: d, as: UTF8.self)
+    }
+}
+
+// Chat with an AI about the open document, streamed back to the page as {id, type: text|done|error, text}.
+// provider "anthropic": Claude Messages API with the key from the Keychain.
+// provider "openai": any OpenAI-compatible endpoint (Ollama, LM Studio, OpenAI...); the key is optional.
+enum Chat {
+    static func json(_ o: Any) -> String { (try? JSONSerialization.data(withJSONObject: o)).map { String(decoding: $0, as: UTF8.self) } ?? "{}" }
+
+    static func run(_ b: [String: Any], emit: @escaping ([String: String]) -> Void) async {
+        let id = b["id"] as? String ?? "", provider = b["provider"] as? String ?? "anthropic"
+        let model = b["model"] as? String ?? "", system = b["system"] as? String ?? ""
+        let messages = b["messages"] as? [[String: Any]] ?? []
+        let say = { (type: String, text: String) in emit(["id": id, "type": type, "text": text]) }
+        var req: URLRequest
+        if provider == "anthropic" {
+            guard let key = Keys.get("anthropic") else { return say("error", "Manca la chiave API di Claude: aprila nelle impostazioni della chat.") }
+            req = URLRequest(url: URL(string: "https://api.anthropic.com/v1/messages")!)
+            req.setValue(key, forHTTPHeaderField: "x-api-key")
+            req.setValue("2026-10-21", forHTTPHeaderField: "anthropic-version")
+            var body: [String: Any] = ["model": model, "max_tokens": 64000, "stream": true, "system": system, "messages": messages,
+                                       "cache_control": ["type": "ephemeral"]]   // the document sits in the system prompt: cached between questions
+            // On a safety decline the API re-runs the turn on another model by itself (models that support it).
+            if ["claude-opus-5", "claude-fable-5", "claude-sonnet-5-5"].contains(where: { model.hasPrefix($0) }) {
+                req.setValue("server-side-fallback-2026-07-01", forHTTPHeaderField: "anthropic-beta"); body["fallbacks"] = "default"
+            }
+            req.httpBody = try? JSONSerialization.data(withJSONObject: body)
+        } else {
+            let base = (b["url"] as? String ?? "http://localhost:11434/v1").trimmingCharacters(in: CharacterSet(charactersIn: "/ "))
+            guard let u = URL(string: base + "/chat/completions") else { return say("error", "Indirizzo del modello non valido.") }
+            req = URLRequest(url: u)
+            if let key = Keys.get("openai"), !key.isEmpty { req.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization") }
+            req.httpBody = try? JSONSerialization.data(withJSONObject: ["model": model, "stream": true, "messages": [["role": "system", "content": system]] + messages])
+        }
+        req.httpMethod = "POST"
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.timeoutInterval = 300   // local models can think a long time before the first word
+        do {
+            let (bytes, resp) = try await URLSession.shared.bytes(for: req)
+            if let h = resp as? HTTPURLResponse, h.statusCode != 200 {
+                var raw = ""; for try await l in bytes.lines { raw += l; if raw.count > 2000 { break } }
+                let msg = ((try? JSONSerialization.jsonObject(with: Data(raw.utf8))) as? [String: Any]).flatMap { ($0["error"] as? [String: Any])?["message"] as? String ?? $0["error"] as? String }
+                return say("error", "Errore \(h.statusCode): \(msg ?? String(raw.prefix(300)))")
+            }
+            for try await line in bytes.lines {
+                guard line.hasPrefix("data:") else { continue }
+                let data = line.dropFirst(5).trimmingCharacters(in: .whitespaces)
+                if data == "[DONE]" { break }
+                guard let e = (try? JSONSerialization.jsonObject(with: Data(data.utf8))) as? [String: Any] else { continue }
+                if provider == "anthropic" {
+                    switch e["type"] as? String {
+                    case "content_block_delta":
+                        if let d = e["delta"] as? [String: Any], d["type"] as? String == "text_delta", let t = d["text"] as? String { say("text", t) }
+                    case "message_delta":
+                        if (e["delta"] as? [String: Any])?["stop_reason"] as? String == "refusal" { say("error", "Claude ha rifiutato di rispondere a questa richiesta.") }
+                    case "error":
+                        say("error", ((e["error"] as? [String: Any])?["message"] as? String) ?? "Errore dal servizio")
+                    default: break
+                    }
+                } else if let c = (e["choices"] as? [[String: Any]])?.first, let d = c["delta"] as? [String: Any], let t = d["content"] as? String {
+                    say("text", t)
+                }
+            }
+            say("done", "")
+        } catch is CancellationError {
+            say("done", "")
+        } catch {
+            say(Task.isCancelled ? "done" : "error", Task.isCancelled ? "" : "Non riesco a raggiungere il modello: \(error.localizedDescription)")
+        }
+    }
+}

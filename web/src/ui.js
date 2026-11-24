@@ -2,6 +2,7 @@
 import { createElement, PanelLeft, Search, Type, Focus, ArrowLeft, ArrowRight, SquarePen, Minus, Plus, FileText, Hash, Sparkles, CornerDownLeft } from 'lucide'
 import { initWrite } from './write.js'
 import { toggleWriting, writingCmd } from './editor.js'
+import { initChat, toggleChat } from './chat.js'
 import { state, pref, setPref, native, esc, md, refreshLook, setTheme, scroller, BACKDROPS, THEMES, fieldColors } from './main.js'
 
 const $ = s => document.querySelector(s)
@@ -13,7 +14,7 @@ const doc = $('#doc')
 export const ui = { rendered() {}, themeChanged() {}, cmd() {}, toast() {}, findNext() {} }
 
 export function initUI() {
-  dock(); sidebar(); palette(); popovers(); reading(); clicks(); finder(); keys(); initWrite()
+  dock(); sidebar(); palette(); popovers(); reading(); clicks(); finder(); keys(); initWrite(); initChat()
   scroller.addEventListener('scroll', onScroll, { passive: true })
   addEventListener('resize', onScroll)
   ui.rendered = ({ fresh, canBack, canForward }) => {
@@ -56,6 +57,7 @@ const COMMANDS = {
   backdrop: { label: 'Cambia sfondo', run: () => { const k = Object.keys(BACKDROPS); setPref('backdrop', k[(k.indexOf(pref('backdrop', 'grafite')) + 1) % k.length]); refreshLook(); toast('Sfondo: ' + BACKDROPS[pref('backdrop')].name) } },
   motion: { label: 'Sfondo in movimento sì o no', run: () => { setPref('motion', !pref('motion', true)); refreshLook() } },
   edit: { label: 'Scrivi', key: '⌘E', run: () => toggleWriting() },
+  chat: { label: "Chat con l'IA", key: '⌘J', run: () => toggleChat() },
   editElsewhere: { label: 'Apri in un altro editor', run: () => native('edit') },
   reveal: { label: 'Mostra nel Finder', key: '⌘⇧R', run: () => native('reveal') },
   back: { label: 'Indietro', key: '⌘[', run: () => native('back') },
@@ -73,6 +75,7 @@ function dock() {
     b('d-side', PanelLeft, 'Barra laterale  ⌘B', 'sidebar') +
     b('d-pal', Search, 'Cerca ovunque  ⌘K', 'palette') +
     b('d-look', Type, 'Aspetto e testo', 'look') +
+    b('d-chat', Sparkles, "Chat con l'IA  ⌘J", 'chat') +
     b('d-focus', Focus, 'Concentrazione  ⌘⇧F', 'focus') +
     '<span id="d-hist"><span class="sep"></span>' + b('d-back', ArrowLeft, 'Indietro  ⌘[', 'back') + b('d-fwd', ArrowRight, 'Avanti  ⌘]', 'forward') + '</span>' +
     '<span class="sep"></span>' + b('d-edit', SquarePen, 'Scrivi  ⌘E', 'edit') +

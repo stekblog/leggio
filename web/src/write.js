@@ -1,9 +1,10 @@
 // Writing without leaving the reader: mark a passage (highlight, underline, bold, colour) and add or edit one block.
 // Every change goes into the .md file itself; blocks know their source lines through data-l (see main.js).
-import { Highlighter, Underline, Bold, Plus, Pencil } from 'lucide'
+import { Highlighter, Underline, Bold, Plus, Pencil, Sparkles } from 'lucide'
 import { state, native, scroller } from './main.js'
 import { ui, icon } from './ui.js'
 import { openWriting, isWriting } from './editor.js'
+import { toggleChat } from './chat.js'
 
 const $ = s => document.querySelector(s)
 const doc = $('#doc')
@@ -17,6 +18,7 @@ export function initWrite() {
       <button data-w="u" title="Sottolinea">${icon(Underline, 16)}</button>
       <button data-w="**" title="Grassetto">${icon(Bold, 16)}</button>
       <span class="sep"></span>${COLORS.map(c => `<button class="dot" data-c="${c}" style="--c:${c}" title="Colore"></button>`).join('')}
+      <span class="sep"></span><button data-ai title="Chiedi all'IA su questo pezzo">${icon(Sparkles, 16)}</button>
     </div>
     <div id="gutter"><button data-g="add" title="Aggiungi sotto">${icon(Plus, 15)}</button><button data-g="edit" title="Modifica questo pezzo">${icon(Pencil, 14)}</button></div>`)
   tool = $('#seltool'); gut = $('#gutter')
@@ -32,6 +34,7 @@ export function initWrite() {
   tool.addEventListener('mousedown', e => e.preventDefault())   // keep the selection while clicking
   tool.addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return
+    if (b.hasAttribute('data-ai')) return toggleChat(true, getSelection().toString().trim())
     html.classList.add('quietsel')
     const on = b.classList.contains('on')
     const w = b.dataset.w
@@ -129,6 +132,7 @@ function selBlock(s) {
   return a && a === b && doc.contains(a) && !a.matches('.code') && !s.anchorNode.parentElement.closest('pre, code') ? a : null
 }
 
+export { save as saveFile }
 async function save(text, msg) {
   const old = state.text
   const ok = await native('write', { text, base: old })

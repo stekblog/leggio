@@ -1,0 +1,189 @@
+// Chat with an AI about the open document (⌘J). Claude with your API key, or a local / OpenAI-compatible model.
+// It knows the whole file; a selection becomes the focus of the next question. Edits come back as
+// <edit><find>…</find><replace>…</replace></edit> and are shown as before/after cards, applied only on "Applica".
+// Nothing here runs at module load: main.js and ui.js import each other (see CLAUDE.md).
+import { state, native, pref, setPref, md, esc } from './main.js'
+import { ui, icon } from './ui.js'
+import { saveFile } from './write.js'
+import { isWriting, closeWriting } from './editor.js'
+import { Plus, Settings2, X, ArrowUp, Square } from 'lucide'
+
+const $ = s => document.querySelector(s)
+const DEFAULT_MODEL = { anthropic: 'claude-opus-5-5', openai: 'llama3.1' }
+let box, msgs = [], busy = null, focus = ''
+
+const provider = () => pref('chatProvider', 'anthropic')
+const model = () => pref('chatModel_' + provider(), '') || DEFAULT_MODEL[provider()]
+
+export function initChat() {
+  box = document.createElement('aside'); box.id = 'chat'
+  box.innerHTML = `
+    <header><b>Chat</b><span class="model"></span>
+      <button data-x="new" title="Nuova chat">${icon(Plus, 15)}</button><button data-x="set" title="Impostazioni">${icon(Settings2, 15)}</button><button data-x="close" title="Chiudi  ⌘J">${icon(X, 15)}</button></header>
+    <div class="settings" hidden>
+      <div class="pop-h">Modello</div>
+      <div class="seg"><button data-p="anthropic" type="button">Claude</button><button data-p="openai" type="button">Locale o altro</button></div>
+      <label class="f url"><span>Indirizzo</span><input name="url" placeholder="http://localhost:11434/v1" spellcheck="false"><small>Ollama: localhost:11434/v1 · LM Studio: localhost:1234/v1</small></label>
+      <label class="f"><span>Nome del modello</span><input name="model" spellcheck="false"></label>
+      <label class="f"><span>Chiave API</span><input name="key" type="password" spellcheck="false" autocomplete="off"><small class="keyhint"></small></label>
+      <button class="done" type="button">Fatto</button>
+    </div>
+    <div class="msgs"></div>
+    <form class="composer">
+      <div class="focus" hidden><span></span><button type="button" title="Togli">${icon(X, 12)}</button></div>
+      <textarea rows="1" placeholder="Chiedi qualcosa sul documento…"></textarea>
+      <button class="send" type="submit" title="Invia  ↵">${icon(ArrowUp, 16)}</button>
+    </form>`
+  document.body.append(box)
+
+  box.querySelector('header').addEventListener('click', e => {
+    const x = e.target.closest('[data-x]')?.dataset.x
+    if (x === 'close') toggleChat(false)
+    if (x === 'new') { stop(); msgs = []; draw() }
+    if (x === 'set') showSettings(box.querySelector('.settings').hidden)
+  })
+  const ta = box.querySelector('textarea')
+  ta.addEventListener('input', () => { ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight, 180) + 'px' })
+  ta.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send() } if (e.key === 'Escape') toggleChat(false) })
+  box.querySelector('.composer').addEventListener('submit', e => { e.preventDefault(); busy ? stop() : send() })
+  box.querySelector('.focus button').addEventListener('click', () => setFocus(''))
+  box.querySelector('.msgs').addEventListener('click', e => {
+    const b = e.target.closest('[data-apply]'); if (b) apply(b)
+  })
+  settingsUI()
+  // A selection in the page becomes the focus of the next question.
+  document.addEventListener('selectionchange', () => {
+    const s = getSelection()
+    if (s.rangeCount && !s.isCollapsed && document.getElementById('doc').contains(s.getRangeAt(0).commonAncestorContainer)) setFocus(s.toString().trim())
+  })
+  window.leggioChat = { on }
+}
+
+export function toggleChat(open = !document.documentElement.classList.contains('chatting'), withFocus) {
+  document.documentElement.classList.toggle('chatting', open)
+  if (withFocus) setFocus(withFocus)
+  if (open) { draw(); setTimeout(() => box.querySelector('textarea').focus(), 60) }
+}
+
+function setFocus(t) {
+  focus = t.slice(0, 3000)
+  const f = box.querySelector('.focus')
+  f.hidden = !focus
+  f.querySelector('span').textContent = focus ? `Su: «${focus.length > 90 ? focus.slice(0, 90) + '…' : focus}»` : ''
+}
+
+// ---------- settings ----------
+function settingsUI() {
+  const s = box.querySelector('.settings')
+  s.addEventListener('click', e => {
+    const p = e.target.closest('[data-p]')
+    if (p) { setPref('chatProvider', p.dataset.p); fillSettings() }
+    if (e.target.closest('.done')) showSettings(false)
+  })
+  s.querySelector('[name=url]').addEventListener('change', e => setPref('chatUrl', e.target.value.trim()))
+  s.querySelector('[name=model]').addEventListener('change', e => { setPref('chatModel_' + provider(), e.target.value.trim()); draw() })
+  s.querySelector('[name=key]').addEventListener('change', async e => {
+    await native('keySet', { account: provider(), key: e.target.value.trim() }); e.target.value = ''; fillSettings()
+  })
+}
+async function fillSettings() {
+  const s = box.querySelector('.settings'), p = provider()
+  s.querySelectorAll('[data-p]').forEach(b => b.classList.toggle('sel', b.dataset.p === p))
+  s.querySelector('.url').hidden = p !== 'openai'
+  s.querySelector('[name=url]').value = pref('chatUrl', '')
+  const m = s.querySelector('[name=model]'); m.value = pref('chatModel_' + p, ''); m.placeholder = DEFAULT_MODEL[p]
+  const has = await native('keyHas', { account: p })
+  s.querySelector('[name=key]').placeholder = has ? '•••••••• salvata' : p === 'anthropic' ? 'sk-ant-…' : 'facoltativa per i modelli locali'
+  s.querySelector('.keyhint').textContent = has ? 'Sta nel Portachiavi del Mac. Scrivine una nuova per cambiarla, vuota per toglierla.' : 'Resta nel Portachiavi del Mac, non nei file di Leggio.'
+  draw()
+}
+function showSettings(on) { box.querySelector('.settings').hidden = !on; box.classList.toggle('setting', on); if (on) fillSettings() }
+
+// ---------- conversation ----------
+const EDIT = /<edit>\s*<find>([\s\S]*?)<\/find>\s*<replace>([\s\S]*?)<\/replace>\s*<\/edit>/g
+const trimNl = s => s.replace(/^\n/, '').replace(/\n$/, '')
+
+function system() {
+  return `Sei l'assistente dentro Leggio, un lettore di file Markdown sul Mac. Rispondi in italiano, breve e chiaro, partendo dal documento qui sotto. Formatta in Markdown.
+
+Quando l'utente chiede di cambiare il documento, spiega in una frase cosa cambi e poi scrivi ogni modifica così:
+<edit>
+<find>testo copiato esattamente dal documento, abbastanza lungo da comparire una sola volta</find>
+<replace>il testo che lo sostituisce</replace>
+</edit>
+Per aggiungere, metti in <find> la riga dopo cui aggiungere e in <replace> quella riga seguita dal testo nuovo. Per togliere, lascia <replace> vuoto. Non riscrivere tutto il documento: cambia solo i pezzi necessari. Rispetta lo stile Markdown che il file usa già.
+
+Documento «${state.name}»:
+<document>
+${state.text}
+</document>`
+}
+
+async function send() {
+  const ta = box.querySelector('textarea'), q = ta.value.trim()
+  if (!q || busy) return
+  if (provider() === 'anthropic' && !await native('keyHas', { account: 'anthropic' })) { showSettings(true); return ui.toast('Prima metti la chiave API di Claude') }
+  const content = focus ? `Il mio focus è questo pezzo del documento:\n«${focus}»\n\n${q}` : q
+  msgs.push({ role: 'user', content, shown: q, focus }, { role: 'assistant', content: '' })
+  ta.value = ''; ta.style.height = 'auto'; setFocus('')
+  busy = 'c' + Date.now()
+  draw()
+  const ok = await native('chat', { id: busy, provider: provider(), model: model(), url: pref('chatUrl', ''), system: system(),
+    messages: msgs.slice(0, -1).map(m => ({ role: m.role, content: m.content })) })
+  if (ok === null) on({ id: busy, type: 'error', text: 'La chat funziona solo dentro l\'app.' })
+}
+function stop() { if (busy) { native('chatStop', { id: busy }); on({ id: busy, type: 'done' }) } }
+
+// Streamed from the app.
+function on({ id, type, text }) {
+  if (id !== busy) return
+  const last = msgs[msgs.length - 1]
+  if (type === 'text') last.content += text
+  if (type === 'error') { last.error = text; busy = null }
+  if (type === 'done') busy = null
+  drawLast()
+}
+
+// ---------- drawing ----------
+function draw() {
+  if (!box) return
+  box.querySelector('.model').textContent = model()
+  const list = box.querySelector('.msgs')
+  list.innerHTML = msgs.length ? msgs.map((m, i) => bubble(m, i)).join('') :
+    `<div class="empty"><b>Chiedi qualcosa su questo file</b><p>Un riassunto, cosa manca, una tabella da sistemare. Seleziona un pezzo del testo per concentrarti su quello.</p></div>`
+  box.querySelector('.send').innerHTML = icon(busy ? Square : ArrowUp, 16)
+  list.scrollTop = list.scrollHeight
+}
+function drawLast() {
+  const list = box.querySelector('.msgs'), el = list.lastElementChild, stick = list.scrollHeight - list.scrollTop - list.clientHeight < 60
+  if (el) el.outerHTML = bubble(msgs[msgs.length - 1], msgs.length - 1)
+  box.querySelector('.send').innerHTML = icon(busy ? Square : ArrowUp, 16)
+  if (stick) list.scrollTop = list.scrollHeight
+}
+function bubble(m, i) {
+  if (m.role === 'user') return `<div class="m me">${m.focus ? `<div class="q">«${esc(m.focus.slice(0, 140))}${m.focus.length > 140 ? '…' : ''}»</div>` : ''}${esc(m.shown)}</div>`
+  // Text before the first edit, then one card per complete edit; an edit still arriving shows as "preparo…".
+  const t = m.content, cut = t.indexOf('<edit>')
+  let html = md.render(cut < 0 ? t : t.slice(0, cut))
+  const edits = [...t.matchAll(EDIT)]
+  edits.forEach((e, k) => {
+    const done = m.applied?.[k]
+    html += `<div class="edit${done ? ' done' : ''}"><del>${esc(trimNl(e[1]))}</del>${trimNl(e[2]) ? `<ins>${esc(trimNl(e[2]))}</ins>` : ''}
+      <button data-apply="${i}:${k}" type="button"${done ? ' disabled' : ''}>${done ? 'Applicata' : 'Applica'}</button></div>`
+  })
+  const after = t.slice(t.lastIndexOf('</edit>') + 7)
+  if (edits.length && after.trim() && !after.includes('<edit>')) html += md.render(after)
+  if (busy && i === msgs.length - 1) html += t.slice(cut).replace(EDIT, '').includes('<edit>') ? '<p class="wait">Preparo una modifica…</p>' : t ? '' : '<p class="wait">Penso…</p>'
+  if (m.error) html += `<p class="err">${esc(m.error)}</p>`
+  return `<div class="m ai">${html}</div>`
+}
+
+async function apply(btn) {
+  const [i, k] = btn.dataset.apply.split(':').map(Number), m = msgs[i], e = [...m.content.matchAll(EDIT)][k]
+  if (isWriting()) await closeWriting()
+  const find = trimNl(e[1]), at = state.text.indexOf(find)
+  if (at < 0) return ui.toast('Questo pezzo non è più nel file così com\'era')
+  await saveFile(state.text.slice(0, at) + trimNl(e[2]) + state.text.slice(at + find.length), 'Modifica applicata')
+  ;(m.applied ||= {})[k] = true
+  draw()
+}

@@ -570,9 +570,64 @@ th[data-dir=desc]::after { content: ' ↓' }
 #editor .cm-w { margin: .4em 0 1em; cursor: text }
 #editor .cm-w .table { margin: 0 }
 
+/* ====================== Chat (chat.js) ====================== */
+#chat { position: fixed; z-index: 35; top: calc(var(--ft) + 1px); bottom: calc(var(--fb) + 1px); right: calc(var(--fx) + 1px); width: 400px; display: flex; flex-direction: column;
+  border-radius: 0 var(--radius) var(--radius) 0; background: var(--side-bg); border-left: 1px solid rgba(0, 0, 0, .45); box-shadow: inset 14px 0 28px -16px rgba(0, 0, 0, .7);
+  transform: translateX(24px); opacity: 0; pointer-events: none; transition: transform .38s var(--ease), opacity .25s }
+.chatting #chat { transform: none; opacity: 1; pointer-events: auto }
+.page { transition: padding .38s var(--ease) }
+.chatting .page { padding-right: 400px }
+.chatting #dock { left: calc(var(--fx) + var(--sw) + (100vw - 2 * var(--fx) - var(--sw) - 400px) / 2) }
+/* Not enough room for index, text and chat together: the index steps aside while the chat is open. */
+@media (max-width: 1440px) { .chatting.side { --sw: 0px } .chatting #side { opacity: 0; transform: translateX(-12px); pointer-events: none } }
+.light #chat { border-left-color: var(--line); box-shadow: inset 14px 0 24px -18px rgba(30, 40, 80, .18) }
+#chat header { display: flex; align-items: center; gap: 4px; padding: 16px 12px 10px 18px }
+#chat header b { font: 600 14px var(--sans); color: var(--text) }
+#chat header .model { flex: 1; min-width: 0; margin-left: 6px; font: 500 11px var(--mono); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+#chat header button, #chat .focus button { display: grid; place-items: center; width: 28px; height: 28px; border: 0; border-radius: 8px; background: none; color: var(--muted); cursor: pointer; transition: background .15s, color .15s }
+#chat header button:hover { background: var(--surface); color: var(--text) }
+#chat .settings { padding: 4px 18px 16px; border-bottom: 1px solid var(--line); animation: ed-in .24s var(--ease) }
+#chat .settings[hidden], #chat .settings .url[hidden] { display: none }
+#chat .f { display: block; margin-top: 12px; font-size: 12px; color: var(--muted) }
+#chat .f span { display: block; margin-bottom: 5px }
+#chat .f input { width: 100%; padding: 8px 10px; border-radius: 9px; border: 1px solid var(--line-strong); background: var(--surface); color: var(--text); font: 13px var(--sans); outline: none }
+#chat .f input:focus { border-color: var(--accent) }
+#chat .f small { display: block; margin-top: 5px; font-size: 11px; opacity: .8 }
+#chat .settings .done { margin-top: 14px; width: 100%; padding: 8px; border: 0; border-radius: 9px; background: var(--accent); color: #0b0c0e; font: 600 12.5px var(--sans); cursor: pointer }
+#chat .msgs { flex: 1; overflow-y: auto; padding: 10px 18px 18px; display: flex; flex-direction: column; gap: 14px; font-size: 14px; line-height: 1.6 }
+#chat .empty { margin: auto 6px; text-align: center; color: var(--muted) }
+#chat .empty b { display: block; color: var(--text); font-weight: 600; margin-bottom: 6px }
+#chat .m { animation: ed-in .24s var(--ease); overflow-wrap: anywhere }
+#chat .me { align-self: flex-end; max-width: 88%; padding: 9px 13px; border-radius: 14px 14px 4px 14px; background: var(--surface); color: var(--text); white-space: pre-wrap }
+#chat .me .q { margin-bottom: 6px; padding-left: 8px; border-left: 2px solid var(--accent); font-size: 12px; color: var(--muted); white-space: normal }
+#chat .ai { color: var(--body) }
+#chat .ai > :first-child { margin-top: 0 } #chat .ai > :last-child { margin-bottom: 0 }
+#chat .ai p { margin: 0 0 .7em } #chat .ai ul, #chat .ai ol { margin: 0 0 .7em; padding-left: 1.3em }
+#chat .ai strong { color: var(--text); font-weight: 600 }
+#chat .ai code { font: .88em var(--mono); background: var(--surface); padding: 1px 4px; border-radius: 4px }
+#chat .wait { color: var(--muted); animation: pulse 1.2s ease-in-out infinite }
+@keyframes pulse { 50% { opacity: .45 } }
+#chat .err { color: #f0806a }
+#chat .edit { margin: 10px 0; border: 1px solid var(--line-strong); border-radius: 12px; overflow: hidden; background: var(--surface); font: 12.5px/1.55 var(--mono); transition: opacity .3s }
+#chat .edit del, #chat .edit ins { display: block; padding: 8px 12px; white-space: pre-wrap; text-decoration: none }
+#chat .edit del { background: rgba(240, 128, 106, .12); color: #f3a593 }
+#chat .edit ins { background: rgba(110, 200, 140, .12); color: #9ddcb0 }
+#chat .edit button { display: block; width: 100%; padding: 8px; border: 0; border-top: 1px solid var(--line); background: none; color: var(--accent); font: 600 12.5px var(--sans); cursor: pointer; transition: background .15s }
+#chat .edit button:hover { background: color-mix(in srgb, var(--accent) 12%, transparent) }
+#chat .edit.done { opacity: .6 } #chat .edit.done button { color: var(--muted); cursor: default }
+#chat .composer { position: relative; margin: 0 12px 12px; padding: 8px 46px 8px 12px; border-radius: 14px; background: var(--surface); border: 1px solid var(--line-strong); transition: border-color .2s }
+#chat .composer:focus-within { border-color: color-mix(in srgb, var(--accent) 60%, var(--line-strong)) }
+#chat .composer textarea { display: block; width: 100%; resize: none; border: 0; outline: 0; background: none; color: var(--text); font: 14px/1.5 var(--sans); max-height: 180px }
+#chat .focus { display: flex; align-items: center; gap: 4px; margin-bottom: 6px; font-size: 12px; color: var(--muted) }
+#chat .focus[hidden] { display: none }
+#chat .focus span { flex: 1; min-width: 0; padding-left: 8px; border-left: 2px solid var(--accent); overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+#chat .focus button { width: 22px; height: 22px }
+#chat .send { position: absolute; right: 8px; bottom: 8px; width: 30px; height: 30px; display: grid; place-items: center; border: 0; border-radius: 50%; background: var(--accent); color: #0b0c0e; cursor: pointer; transition: transform .14s var(--ease) }
+#chat .send:active { transform: scale(.88) }
+
 @media print { #rim { display: none }
   :root, html.light { --bg: #fff; --text: #111; --body: #222; --surface: #f5f5f7; --muted: #666; --line: #e5e5e5; --line-strong: #ccc; --sw: 0px }
-  #side, #dock, #bg, #seltool, #gutter, #find, #palette, .pop, #toast, #tip, .cover, .fold, .tbl-tools, .code-hd button { display: none !important }
+  #side, #dock, #bg, #seltool, #gutter, #chat, #find, #palette, .pop, #toast, #tip, .cover, .fold, .tbl-tools, .code-hd button { display: none !important }
   body { height: auto; overflow: visible } #panel { position: static; overflow: visible; border: 0; box-shadow: none; border-radius: 0 }
   .page { padding: 0 }
   .head > *, #doc .blk { animation: none !important; opacity: 1 !important }
