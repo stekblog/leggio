@@ -477,10 +477,8 @@ th[data-dir=desc]::after { content: ' ↓' }
 #seltool .dot::after { transition: transform .15s var(--ease), box-shadow .15s }
 #seltool .dot:hover::after { transform: scale(1.15) }
 #seltool .dot.on::after { box-shadow: 0 0 0 2.5px var(--raised), 0 0 0 4px var(--c) }
-#seltool { flex-wrap: wrap; max-width: 420px }
-#seltool .urow { flex-basis: 100%; display: none; align-items: center; gap: 2px; margin-top: 4px; padding: 4px 0 0 8px; border-top: 1px solid var(--line); font-size: 11.5px; color: var(--muted) }
-#seltool .urow span { margin-right: auto }
-#seltool .urow.on { display: flex }
+#seltool button.tgt { position: relative }
+#seltool button.tgt::after { content: ''; position: absolute; left: 8px; right: 8px; bottom: 3px; height: 2px; border-radius: 1px; background: currentColor }
 #seltool .sep { width: 1px; height: 18px; margin: 0 4px; background: var(--line-strong) }
 #gutter { position: absolute; z-index: 5; display: flex; flex-direction: column; gap: 2px; transform: translateY(-50%); opacity: 0; pointer-events: none; transition: opacity .12s }
 #gutter.on { opacity: 1; pointer-events: auto }

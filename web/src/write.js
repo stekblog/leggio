@@ -16,9 +16,7 @@ export function initWrite() {
       <button data-w="==" title="Evidenzia">${icon(Highlighter, 16)}</button>
       <button data-w="u" title="Sottolinea">${icon(Underline, 16)}</button>
       <button data-w="**" title="Grassetto">${icon(Bold, 16)}</button>
-      <span class="sep"></span>${COLORS.map(c => `<button class="dot" data-c="${c}" style="--c:${c}" title="Colora il testo"></button>`).join('')}
-      <div class="urow hrow"><span>Evidenziatore</span>${COLORS.map(c => `<button class="dot" data-hc="${c}" style="--c:${c}" title="Colora l'evidenziatore"></button>`).join('')}</div>
-      <div class="urow"><span>Sottolineatura</span>${COLORS.map(c => `<button class="dot" data-uc="${c}" style="--c:${c}" title="Colora la sottolineatura"></button>`).join('')}</div>
+      <span class="sep"></span>${COLORS.map(c => `<button class="dot" data-c="${c}" style="--c:${c}" title="Colore"></button>`).join('')}
     </div>
     <div id="gutter"><button data-g="add" title="Aggiungi sotto">${icon(Plus, 15)}</button><button data-g="edit" title="Modifica questo pezzo">${icon(Pencil, 14)}</button></div>`)
   tool = $('#seltool'); gut = $('#gutter')
@@ -32,10 +30,12 @@ export function initWrite() {
   tool.addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return
     const on = b.classList.contains('on')
-    if (b.dataset.w) markSelection(b.dataset.w, on ? 'remove' : 'add', '')
-    else if (b.dataset.c) markSelection('color', on ? 'remove' : 'add', b.dataset.c)
-    else if (b.dataset.hc) markSelection('==', 'add', on ? '' : b.dataset.hc)
-    else if (b.dataset.uc) markSelection('u', 'add', on ? '' : b.dataset.uc)
+    const w = b.dataset.w
+    if (w === '**') markSelection(w, on ? 'remove' : 'add', '')
+    else if (w && on && tgt !== w) { tgt = w; showTool(true) }   // already there: the colours now paint this one
+    else if (w) { tgt = on ? 'text' : w; markSelection(w, on ? 'remove' : 'add', '') }
+    else if (tgt === 'text') markSelection('color', on ? 'remove' : 'add', b.dataset.c)
+    else markSelection(tgt, 'recolor', on ? '' : b.dataset.c)
   })
 
   // Gutter: + and pencil only when the pointer is in the left margin, beside the block at that height.
@@ -63,27 +63,24 @@ export function initWrite() {
 }
 
 let last = null   // the passage the toolbar is working on, so a click still lands if the page was redrawn meanwhile
-function showTool() {
+let tgt = 'text'  // what the one row of colours paints: the text, the highlight ('==') or the underline ('u')
+function showTool(keep) {
   const s = getSelection(), info = selInfo(s)
   if (!info) return false
   last = info
-  const r = s.getRangeAt(0).getBoundingClientRect()
+  const rng = s.getRangeAt(0), r = rng.getBoundingClientRect()
   tool.style.left = Math.max(12, Math.min(innerWidth - 12, r.left + r.width / 2)) + 'px'
   tool.style.top = r.top - 10 + 'px'
-  // What the selected passage already has, read from the page: those buttons light up and switch it off.
-  const el = s.getRangeAt(0).commonAncestorContainer, up = el.nodeType === 1 ? el : el.parentElement
-  const find = q => { const x = up.closest(q); return x && info.blk.contains(x) ? x : null }
+  // What the selected passage already has (touching it is enough): those buttons are lit straight away.
+  const touch = q => [...info.blk.querySelectorAll(q)].find(el => rng.intersectsNode(el)) || null
   const rgb = c => { const d = document.createElement('i'); d.style.color = c; return d.style.color }
-  const span = find('span[style*="color"]'), u = find('u')
-  tool.querySelector('[data-w="=="]').classList.toggle('on', !!find('mark'))
-  tool.querySelector('[data-w="u"]').classList.toggle('on', !!u)
-  tool.querySelector('[data-w="**"]').classList.toggle('on', !!find('strong'))
-  tool.querySelectorAll('[data-c]').forEach(d => d.classList.toggle('on', !!span && rgb(d.dataset.c) === span.style.color))
-  const mk = find('mark')
-  tool.querySelector('.hrow').classList.toggle('on', !!mk)
-  tool.querySelectorAll('[data-hc]').forEach(d => d.classList.toggle('on', !!mk && d.dataset.hc === mk.style.getPropertyValue('--m').trim()))
-  tool.querySelector('.urow:not(.hrow)').classList.toggle('on', !!u)
-  tool.querySelectorAll('[data-uc]').forEach(d => d.classList.toggle('on', !!u && rgb(d.dataset.uc) === u.style.textDecorationColor))
+  const mk = touch('mark'), u = touch('u'), span = touch('span[style*="color"]'), has = { '==': mk, u }
+  if (!keep || (tgt !== 'text' && !has[tgt])) tgt = mk ? '==' : u ? 'u' : 'text'
+  for (const [w, el] of [['==', mk], ['u', u], ['**', touch('strong')]]) {
+    const b = tool.querySelector(`[data-w="${w}"]`); b.classList.toggle('on', !!el); b.classList.toggle('tgt', tgt === w)
+  }
+  const cur = tgt === '==' ? mk.style.getPropertyValue('--m').trim() : tgt === 'u' ? u.style.textDecorationColor : span?.style.color
+  tool.querySelectorAll('[data-c]').forEach(d => d.classList.toggle('on', !!cur && rgb(d.dataset.c) === rgb(cur)))
   tool.classList.add('on'); gut.classList.remove('on')
   return true
 }
@@ -156,6 +153,17 @@ function markSelection(kind, mode, value) {
   if (!m) return ui.toast('Questo pezzo non si riesce a trovare nel file')
   let i = m.index, j = i + m[0].length, grew = true
   const ps = pairs(src, K)
+  if (mode === 'recolor') {
+    // Only the marks the passage touches change colour; their extent stays as it is.
+    let out = src
+    for (const [o, c] of ps.filter(([o, c]) => o < j && c > i).reverse()) {
+      const t = [...out.slice(o, c).matchAll(K.tok)], f = t[0][0].length, l = t[t.length - 1][0].length
+      out = out.slice(0, o) + K.open(value) + out.slice(o + f, c - l) + K.close(value) + out.slice(c)
+    }
+    L.splice(a, b - a, ...out.split('\n'))
+    quietUntil = Date.now() + 600
+    return save(L.join('\n')).then(() => reselect(info))
+  }
   while (grew) { grew = false; for (const [o, c] of ps) if (o < j && c > i && (o < i || c > j)) { i = Math.min(i, o); j = Math.max(j, c); grew = true } }
   const inner = src.slice(i, j).replace(K.tok, '')
   const out = src.slice(0, i) + (mode === 'remove' ? inner : K.open(value) + inner + K.close(value)) + src.slice(j)
@@ -179,7 +187,7 @@ function reselect({ start, txt, k }) {
   }
   const s = getSelection(); s.removeAllRanges(); s.addRange(r)
   quietUntil = Date.now() + 300
-  showTool()
+  showTool(true)
 }
 
 // ---------- block editor ----------
