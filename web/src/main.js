@@ -96,6 +96,7 @@ onSchemeChange(refreshLook)
 window.leggio = {
   render(a) {
     const fresh = a.fresh || state.first
+    if (!fresh && a.text === state.text && (a.path || '') === state.path) return   // the file watcher echoing our own save: nothing to redraw
     const keepY = scroller.scrollTop
     Object.assign(state, { prefs: a.prefs || state.prefs, path: a.path || '', name: a.name || '', text: a.text, last: a })
     const b = document.querySelector('base') || document.head.appendChild(document.createElement('base'))
