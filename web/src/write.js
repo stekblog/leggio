@@ -9,6 +9,7 @@ const doc = $('#doc')
 const COLORS = ['#f0806a', '#e5b454', '#a3d65c', '#4cc9b0', '#7b93ff', '#c792ea']
 let editing = null
 
+let tool, gut, quietUntil = 0
 export function initWrite() {
   document.body.insertAdjacentHTML('beforeend', `
     <div id="seltool">
@@ -18,45 +19,58 @@ export function initWrite() {
       <span class="sep"></span>${COLORS.map(c => `<button class="dot" data-c="${c}" style="--c:${c}" title="Colora"></button>`).join('')}
     </div>
     <div id="gutter"><button data-g="add" title="Aggiungi sotto">${icon(Plus, 15)}</button><button data-g="edit" title="Modifica questo pezzo">${icon(Pencil, 14)}</button></div>`)
-  const tool = $('#seltool'), gut = $('#gutter')
+  tool = $('#seltool'); gut = $('#gutter')
 
-  // Selection toolbar: appears over a selection that sits inside one block (code excluded).
-  const hideTool = () => tool.classList.remove('on')
-  document.addEventListener('mouseup', e => setTimeout(() => {
-    if (e.target.closest?.('#seltool')) return
-    const s = getSelection(), blk = selBlock(s)
-    if (!blk) return hideTool()
-    const r = s.getRangeAt(0).getBoundingClientRect()
-    tool.style.left = Math.max(12, Math.min(innerWidth - 12, r.left + r.width / 2)) + 'px'
-    tool.style.top = r.top - 10 + 'px'
-    tool.classList.add('on'); gut.classList.remove('on')
-  }))
+  // Selection toolbar: stays open while you work on the same selection; buttons light up for what the passage already has.
+  const hideTool = () => { if (Date.now() > quietUntil) tool.classList.remove('on') }
+  document.addEventListener('mouseup', e => setTimeout(() => { if (!e.target.closest?.('#seltool')) showTool() || hideTool() }))
   scroller.addEventListener('scroll', hideTool, { passive: true })
   document.addEventListener('selectionchange', () => { if (getSelection().isCollapsed) hideTool() })
   tool.addEventListener('mousedown', e => e.preventDefault())   // keep the selection while clicking
   tool.addEventListener('click', e => {
-    const b = e.target.closest('button'); if (!b) return
-    markSelection(b.dataset.w || { color: b.dataset.c }); hideTool()
+    const b = e.target.closest('button'); if (b) markSelection(b.dataset.w || { color: b.dataset.c }, b.classList.contains('on'))
   })
 
-  // Gutter: + and pencil beside the block under the pointer.
+  // Gutter: + and pencil only when the pointer is in the left margin, beside the block at that height.
   let cur = null
-  doc.addEventListener('mousemove', e => {
-    if (editing || tool.classList.contains('on')) return
-    const b = e.target.closest('[data-l]')
-    if (!b || b === cur) return
+  const hideGut = () => { gut.classList.remove('on'); cur = null }
+  scroller.addEventListener('mousemove', e => {
+    if (e.target.closest('#gutter')) return
+    const d = doc.getBoundingClientRect()
+    if (editing || tool.classList.contains('on') || e.clientX > d.left + 6 || e.clientX < d.left - 90) return hideGut()
+    const b = document.elementFromPoint(d.left + 14, e.clientY)?.closest('#doc [data-l]')
+    if (!b) return hideGut()
+    if (b === cur) return
     cur = b
-    const d = doc.getBoundingClientRect(), r = b.getBoundingClientRect()
+    const r = b.getBoundingClientRect()
     gut.style.top = r.top - d.top + doc.offsetTop + Math.min(r.height, 30) / 2 + 'px'
     gut.style.left = doc.offsetLeft - 46 + 'px'
     gut.classList.add('on')
-  })
-  doc.parentElement.addEventListener('mouseleave', () => { gut.classList.remove('on'); cur = null })
+  }, { passive: true })
+  scroller.addEventListener('mouseleave', hideGut)
   doc.after(gut)   // inside the scrolling page, so it moves with the text
   gut.addEventListener('click', e => {
     const g = e.target.closest('[data-g]'); if (!g || !cur) return
-    gut.classList.remove('on'); openEditor(cur, g.dataset.g === 'add')
+    const b = cur; hideGut(); openEditor(b, g.dataset.g === 'add')
   })
+}
+
+function showTool() {
+  const s = getSelection(), blk = selBlock(s)
+  if (!blk) return false
+  const r = s.getRangeAt(0).getBoundingClientRect()
+  tool.style.left = Math.max(12, Math.min(innerWidth - 12, r.left + r.width / 2)) + 'px'
+  tool.style.top = r.top - 10 + 'px'
+  // What the selected passage already has, read from the page: those buttons light up and switch it off.
+  const el = s.getRangeAt(0).commonAncestorContainer, up = el.nodeType === 1 ? el : el.parentElement
+  const has = q => !!up.closest(q) && blk.contains(up.closest(q))
+  const color = up.closest('span[style*="color"]')?.style.color
+  tool.querySelector('[data-w="=="]').classList.toggle('on', has('mark'))
+  tool.querySelector('[data-w="u"]').classList.toggle('on', has('u'))
+  tool.querySelector('[data-w="**"]').classList.toggle('on', has('strong'))
+  tool.querySelectorAll('.dot').forEach(d => { d.style.color = d.dataset.c; d.classList.toggle('on', !!color && blk.contains(up.closest('span[style*="color"]')) && d.style.color === color) })
+  tool.classList.add('on'); gut.classList.remove('on')
+  return true
 }
 
 // ---------- source helpers ----------
@@ -74,7 +88,7 @@ async function save(text, msg) {
   const ok = await native('write', { text, base: old })
   if (ok === false) return ui.toast('Il file è cambiato su disco: riaprilo e riprova')
   window.leggio.render({ ...state.last, text, fresh: false, find: null, anchor: null })   // instant; the file watcher confirms
-  ui.toast(msg, 'Annulla', () => save(old, 'Annullato'))
+  if (msg) ui.toast(msg, 'Annulla', () => save(old, 'Annullato'))
 }
 
 // Rendered text → source: same characters, with markup allowed in between and typographic quotes matched loosely.
@@ -84,28 +98,57 @@ function sourceRegex(txt) {
   return new RegExp([...txt.replace(/\s+/g, ' ')].map(c => c === ' ' ? '\\s+' : LOOSE[c] || c.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join(MARKUP), 'g')
 }
 
-function markSelection(kind) {
+const WORD = /[\p{L}\p{N}]/u
+function markSelection(kind, active) {
   const s = getSelection(), blk = selBlock(s); if (!blk) return
-  const raw = s.toString(), txt = raw.trim(), lead = raw.length - raw.trimStart().length
-  // Which occurrence of the text inside the block was selected.
+  // Whole words only: a half-selected word grows to the full word.
   const pre = document.createRange(); pre.selectNodeContents(blk); pre.setEnd(s.getRangeAt(0).startContainer, s.getRangeAt(0).startOffset)
-  const at = pre.toString().length + lead, full = blk.textContent
+  const full = blk.textContent, raw = s.toString()
+  let at = pre.toString().length + (raw.length - raw.trimStart().length), end = at + raw.trim().length
+  while (at > 0 && WORD.test(full[at - 1])) at--
+  while (end < full.length && WORD.test(full[end])) end++
+  const txt = full.slice(at, end)
   let k = 0; for (let i = full.indexOf(txt); i !== -1 && i < at; i = full.indexOf(txt, i + 1)) k++
   const [a, b] = range(blk), L = lines(), src = L.slice(a, b).join('\n')
-  const hits = [...src.matchAll(sourceRegex(txt))]
-  const m = hits[Math.min(Math.max(k - 1, 0), hits.length - 1)]
+  const hits = [...src.matchAll(sourceRegex(txt))], m = hits[Math.min(k, hits.length - 1)]
   if (!m) return ui.toast('Questo pezzo non si riesce a trovare nel file')
   const i = m.index, j = i + m[0].length
-  const [open, close] = typeof kind === 'object' ? [`<span style="color:${kind.color}">`, '</span>'] : kind === 'u' ? ['<u>', '</u>'] : [kind, kind]
+  const isColor = typeof kind === 'object'
+  const [open, close] = isColor ? [`<span style="color:${kind.color}">`, '</span>'] : kind === 'u' ? ['<u>', '</u>'] : [kind, kind]
   let out
-  if (src.slice(i - open.length, i) === open && src.slice(j, j + close.length) === close) out = src.slice(0, i - open.length) + m[0] + src.slice(j + close.length)   // already there: remove it
-  else {
-    const span = src.slice(0, i).match(/<span style="color:[^"]*">$/)   // recolouring: swap the colour instead of nesting
-    out = span && typeof kind === 'object' && src.slice(j, j + 7) === '</span>' ? src.slice(0, i - span[0].length) + open + m[0] + src.slice(j) : src.slice(0, i) + open + m[0] + close + src.slice(j)
-  }
+  if (active) {
+    // Switch off: remove the wrapper that encloses the passage.
+    const o = isColor ? [...src.slice(0, i).matchAll(/<span style="color:[^"]*">/g)].pop() : { index: src.lastIndexOf(open, i), 0: open }
+    const c = src.indexOf(close, j)
+    if (!o || o.index < 0 || c < 0) return ui.toast('Non riesco a togliere questo segno da qui')
+    out = src.slice(0, o.index) + src.slice(o.index + o[0].length, c) + src.slice(c + close.length)
+  } else if (isColor && tool.querySelector('.dot.on')) {
+    // Another colour is already there: swap it instead of nesting.
+    const o = [...src.slice(0, i).matchAll(/<span style="color:[^"]*">/g)].pop()
+    out = o ? src.slice(0, o.index) + open + src.slice(o.index + o[0].length) : src.slice(0, i) + open + m[0] + close + src.slice(j)
+  } else out = src.slice(0, i) + open + m[0] + close + src.slice(j)
   L.splice(a, b - a, ...out.split('\n'))
-  getSelection().removeAllRanges()
-  save(L.join('\n'), 'Salvato nel file')
+  const start = blk.dataset.l.split('-')[0]
+  quietUntil = Date.now() + 600
+  save(L.join('\n')).then(() => reselect(start, txt, k))
+}
+// After the page is redrawn, select the same passage again so the toolbar stays on it.
+function reselect(start, txt, k) {
+  const blk = doc.querySelector(`[data-l^="${start}-"]`); if (!blk) return
+  const full = blk.textContent
+  let at = -1; for (let n = 0; n <= k; n++) { const x = full.indexOf(txt, at + 1); if (x < 0) break; at = x }
+  if (at < 0) return
+  const w = document.createTreeWalker(blk, NodeFilter.SHOW_TEXT), r = document.createRange()
+  let pos = 0, node, set = 0
+  while ((node = w.nextNode())) {
+    const n = node.length
+    if (!set && at < pos + n) { r.setStart(node, at - pos); set = 1 }
+    if (set && at + txt.length <= pos + n) { r.setEnd(node, at + txt.length - pos); break }
+    pos += n
+  }
+  const s = getSelection(); s.removeAllRanges(); s.addRange(r)
+  quietUntil = Date.now() + 300
+  showTool()
 }
 
 // ---------- block editor ----------
