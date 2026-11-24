@@ -5,6 +5,7 @@ import { state, native, scroller } from './main.js'
 import { ui, icon } from './ui.js'
 import { openWriting, isWriting } from './editor.js'
 import { toggleChat } from './chat.js'
+import { t } from './i18n.js'
 
 const $ = s => document.querySelector(s)
 const doc = $('#doc')
@@ -14,13 +15,13 @@ let tool, gut, quietUntil = 0
 export function initWrite() {
   document.body.insertAdjacentHTML('beforeend', `
     <div id="seltool">
-      <button data-w="==" title="Evidenzia">${icon(Highlighter, 16)}</button>
-      <button data-w="u" title="Sottolinea">${icon(Underline, 16)}</button>
-      <button data-w="**" title="Grassetto">${icon(Bold, 16)}</button>
-      <span class="sep"></span>${COLORS.map(c => `<button class="dot" data-c="${c}" style="--c:${c}" title="Colore"></button>`).join('')}
-      <span class="sep"></span><button data-ai title="Chiedi all'IA su questo pezzo">${icon(Sparkles, 16)}</button>
+      <button data-w="==" title="${t('Evidenzia')}">${icon(Highlighter, 16)}</button>
+      <button data-w="u" title="${t('Sottolinea')}">${icon(Underline, 16)}</button>
+      <button data-w="**" title="${t('Grassetto')}">${icon(Bold, 16)}</button>
+      <span class="sep"></span>${COLORS.map(c => `<button class="dot" data-c="${c}" style="--c:${c}" title="${t('Colore')}"></button>`).join('')}
+      <span class="sep"></span><button data-ai title="${t("Chiedi all'IA su questo pezzo")}">${icon(Sparkles, 16)}</button>
     </div>
-    <div id="gutter"><button data-g="add" title="Aggiungi sotto">${icon(Plus, 15)}</button><button data-g="edit" title="Modifica questo pezzo">${icon(Pencil, 14)}</button></div>`)
+    <div id="gutter"><button data-g="add" title="${t('Aggiungi sotto')}">${icon(Plus, 15)}</button><button data-g="edit" title="${t('Modifica questo pezzo')}">${icon(Pencil, 14)}</button></div>`)
   tool = $('#seltool'); gut = $('#gutter')
 
   // Selection toolbar: stays open while you work on the same selection; buttons light up for what the passage already has.
@@ -136,9 +137,9 @@ export { save as saveFile }
 async function save(text, msg) {
   const old = state.text
   const ok = await native('write', { text, base: old })
-  if (ok === false) return ui.toast('Il file è cambiato su disco: riaprilo e riprova')
+  if (ok === false) return ui.toast(t('Il file è cambiato su disco: riaprilo e riprova'))
   window.leggio.render({ ...state.last, text, fresh: false, find: null, anchor: null })   // instant; the file watcher confirms
-  if (msg) ui.toast(msg, 'Annulla', () => save(old, 'Annullato'))
+  if (msg) ui.toast(msg, t('Annulla'), () => save(old, t('Annullato')))
 }
 
 // Rendered text → source: same characters, with markup allowed in between and typographic quotes matched loosely.
@@ -188,7 +189,7 @@ async function markSelection(kind, mode, value) {
   const { blk, txt, k } = info, K = KINDS[kind]
   const [a, b] = range(blk), L = lines(), src = L.slice(a, b).join('\n')
   const hits = [...src.matchAll(sourceRegex(txt))], m = hits[Math.min(k, hits.length - 1)]
-  if (!m) return ui.toast('Questo pezzo non si riesce a trovare nel file')
+  if (!m) return ui.toast(t('Questo pezzo non si riesce a trovare nel file'))
   let i = m.index, j = i + m[0].length, grew = true
   const ps = pairs(src, K)
   // Animation: remember the colour it had (so the new one slides from it); a removed mark fades out before the redraw.

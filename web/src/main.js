@@ -14,6 +14,7 @@ export { BACKDROPS, THEMES, fieldColors, ACCENTS }
 import { initUI, ui } from './ui.js'
 import { writingSync } from './editor.js'
 import { createElement, Folder, FileText, AppWindow } from 'lucide'
+import { t } from './i18n.js'
 
 hljs.registerLanguage('matlab', matlab)
 hljs.registerAliases(['octave'], { languageName: 'matlab' })
@@ -25,7 +26,7 @@ export const md = new MarkdownIt({ html: true, linkify: true, typographer: true 
   .use(footnote)
   .use(mark)
   .use(tasks, { label: true })
-  .use(alerts, { titles: { note: 'Nota', tip: 'Suggerimento', important: 'Importante', warning: 'Attenzione', caution: 'Pericolo' } })
+  .use(alerts, { titles: { note: t('Nota'), tip: t('Suggerimento'), important: t('Importante'), warning: t('Attenzione'), caution: t('Pericolo') } })
   .use(anchor, { slugify: slug })
   .use(katexPlugin.default || katexPlugin, { throwOnError: false })
 
@@ -34,15 +35,15 @@ md.core.ruler.push('src_lines', st => { for (const t of st.tokens) if (t.map && 
 
 md.renderer.rules.footnote_caption = (tokens, i) => String(tokens[i].meta.id + 1) + (tokens[i].meta.subId > 0 ? ':' + tokens[i].meta.subId : '')
 md.renderer.rules.fence = (tokens, i) => {
-  const t = tokens[i], info = t.info.trim().split(/\s+/), lang = (info[0] || '').toLowerCase()
-  if (lang === 'mermaid') return `<div class="mermaid-src" data-src="${esc(t.content)}"></div>`
-  const src = t.content.replace(/\n$/, '')
+  const tk = tokens[i], info = tk.info.trim().split(/\s+/), lang = (info[0] || '').toLowerCase()
+  if (lang === 'mermaid') return `<div class="mermaid-src" data-src="${esc(tk.content)}"></div>`
+  const src = tk.content.replace(/\n$/, '')
   let body
   try { body = lang && hljs.getLanguage(lang) ? hljs.highlight(src, { language: lang }).value : esc(src) }
   catch { body = esc(src) }
   const lines = splitLines(body)
   const file = info.slice(1).join(' ').replace(/^title=/, '').replace(/^["']|["']$/g, '')
-  return `<div class="code${lines.length > 4 ? ' numbered' : ''}"${t.map && t.level === 0 ? ` data-l="${t.map.join('-')}"` : ''}><div class="code-hd"><span class="lang">${esc(lang || 'testo')}</span>${file ? `<span class="file">${esc(file)}</span>` : ''}<button class="wrap" type="button">A capo</button><button class="copy" type="button">Copia</button></div><pre><code>${lines.map(l => `<span class="ln">${l}</span>`).join('')}</code></pre></div>`
+  return `<div class="code${lines.length > 4 ? ' numbered' : ''}"${tk.map && tk.level === 0 ? ` data-l="${tk.map.join('-')}"` : ''}><div class="code-hd"><span class="lang">${esc(lang || t('testo'))}</span>${file ? `<span class="file">${esc(file)}</span>` : ''}<button class="wrap" type="button">${t('A capo')}</button><button class="copy" type="button">${t('Copia')}</button></div><pre><code>${lines.map(l => `<span class="ln">${l}</span>`).join('')}</code></pre></div>`
 }
 
 // One <span class="ln"> per line; highlight spans that cross a newline are closed and reopened.
@@ -127,7 +128,7 @@ window.leggio = {
       else if (a.anchor) setTimeout(() => document.getElementById(a.anchor)?.scrollIntoView({ block: 'start' }), 60)
       else if (a.savedY > 400) {
         scroller.scrollTo(0, a.savedY)
-        ui.toast('Ripreso da dove eri', "Torna all'inizio", () => scroller.scrollTo({ top: 0, behavior: 'smooth' }))
+        ui.toast(t('Ripreso da dove eri'), t("Torna all'inizio"), () => scroller.scrollTo({ top: 0, behavior: 'smooth' }))
       } else scroller.scrollTo(0, 0)
     } else { html.classList.add('settled'); scroller.scrollTo(0, keepY) }
     state.first = false
@@ -151,8 +152,8 @@ function hero(fmTitle, modified) {
   const dirs = decodeURIComponent(state.path.replace(/^file:\/\//, '')).split('/').slice(-3, -1)
   $('#crumb').innerHTML = dirs.map(d => `<span>${esc(d)}</span><i>›</i>`).join('') + `<b>${esc(state.name)}</b>`
   $('#meta').innerHTML = [
-    `<span class="ctx"><i></i>${CONTEXT_NAMES[state.context]}</span>`,
-    `${Math.max(1, Math.round(state.words / 220))} min di lettura`,
+    `<span class="ctx"><i></i>${t(CONTEXT_NAMES[state.context])}</span>`,
+    t('{n} min di lettura', { n: Math.max(1, Math.round(state.words / 220)) }),
     modified ? esc(modified) : '',
   ].filter(Boolean).map(x => `<span>${x}</span>`).join('')
 }
@@ -185,19 +186,19 @@ function polish() {
     sec.appendChild(h)
     while (el && !(el.nodeType === 1 && el.tagName === 'H2')) { const nx = el.nextSibling; body.appendChild(el); el = nx }
     sec.appendChild(body)
-    h.insertAdjacentHTML('afterbegin', `<button class="fold" title="Chiudi o apri la sezione" type="button"></button>`)
+    h.insertAdjacentHTML('afterbegin', `<button class="fold" title="${t('Chiudi o apri la sezione')}" type="button"></button>`)
   })
 
-  doc.querySelectorAll('table').forEach(t => {
-    t.querySelectorAll('td code').forEach(c => {
+  doc.querySelectorAll('table').forEach(tbl => {
+    tbl.querySelectorAll('td code').forEach(c => {
       const p = c.textContent.trim()
       if (/^[~/]?[\w.\- ]+(\/[\w.\- ]*)+$|^[\w\-]+\.(pdf|app|md|png|jpe?g|zip|csv|xlsx?|docx?|kicad_\w+|step|stl)$/i.test(p)) c.replaceWith(pathChip(p))
       else c.innerHTML = c.innerHTML.replace(/([/_])/g, '$1<wbr>')
     })
     const wrap = document.createElement('div'); wrap.className = 'table'
-    t.replaceWith(wrap); const sc = document.createElement('div'); sc.className = 'tbl-scroll'; sc.appendChild(t); wrap.appendChild(sc)
-    wrap.insertAdjacentHTML('afterbegin', '<div class="tbl-tools"><button data-tbl="csv" type="button">Copia CSV</button><button data-tbl="max" type="button">Espandi</button></div>')
-    const rows = [...(t.tBodies[0]?.rows || [])], head = t.tHead?.rows[0]
+    tbl.replaceWith(wrap); const sc = document.createElement('div'); sc.className = 'tbl-scroll'; sc.appendChild(tbl); wrap.appendChild(sc)
+    wrap.insertAdjacentHTML('afterbegin', `<div class="tbl-tools"><button data-tbl="csv" type="button">${t('Copia CSV')}</button><button data-tbl="max" type="button">${t('Espandi')}</button></div>`)
+    const rows = [...(tbl.tBodies[0]?.rows || [])], head = tbl.tHead?.rows[0]
     if (!rows.length || !head) return
     for (let c = 0; c < head.cells.length; c++) {
       head.cells[c].classList.add('sortable')
@@ -268,10 +269,10 @@ export async function renderMermaid() {
     const keep = el.classList.contains('blk') ? ' blk' : ''
     try {
       el.innerHTML = (await window.mermaid.render('m' + Date.now() + i, src)).svg
-      el.className = 'mermaid' + keep; el.title = 'Clic per ingrandire'
+      el.className = 'mermaid' + keep; el.title = t('Clic per ingrandire')
     } catch (e) {
       el.className = 'mermaid err' + keep
-      el.innerHTML = `<pre>${esc(src)}</pre><div class="err-msg">Diagramma non valido: ${esc(String(e.message || e).split('\n')[0])}</div>`
+      el.innerHTML = `<pre>${esc(src)}</pre><div class="err-msg">${esc(t('Diagramma non valido: {e}', { e: String(e.message || e).split('\n')[0] }))}</div>`
     }
   }
 }

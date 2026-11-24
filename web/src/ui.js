@@ -4,6 +4,7 @@ import { initWrite } from './write.js'
 import { toggleWriting, writingCmd } from './editor.js'
 import { initChat, toggleChat } from './chat.js'
 import { state, pref, setPref, native, esc, md, refreshLook, setTheme, scroller, BACKDROPS, THEMES, fieldColors } from './main.js'
+import { t, lang } from './i18n.js'
 
 const $ = s => document.querySelector(s)
 const $$ = s => [...document.querySelectorAll(s)]
@@ -34,14 +35,15 @@ export function initUI() {
     placeKnob(acc || getComputedStyle(html).getPropertyValue('--accent').trim())
     $$('#pop-look [data-tb]').forEach(b => b.classList.toggle('sel', b.dataset.tb === pref('tables', 'scheda')))
     $$('#pop-look [data-bd]').forEach(b => b.classList.toggle('sel', b.dataset.bd === pref('backdrop', 'grafite')))
+    $$('#pop-look [data-lang]').forEach(b => b.classList.toggle('sel', b.dataset.lang === lang))
   }
   ui.cmd = name => writingCmd(name) || COMMANDS[name]?.run()
 }
 
 // ---------- Commands (menu, dock, palette and keys all land here) ----------
 const COMMANDS = {
-  palette: { label: 'Cerca ovunque', key: '⌘K', run: () => openPalette() },
-  sidebar: { label: 'Mostra o nascondi la barra laterale', key: '⌘B', run: () => {
+  palette: { label: t('Cerca ovunque'), key: '⌘K', run: () => openPalette() },
+  sidebar: { label: t('Mostra o nascondi la barra laterale'), key: '⌘B', run: () => {
     // Narrow window: the sidebar floats over the text and closes on its own, the saved choice stays.
     if (innerWidth <= 1020) return html.classList.toggle('peek')
     const page = $('.page'), x0 = $('.head').getBoundingClientRect().left
@@ -49,36 +51,36 @@ const COMMANDS = {
     page.classList.remove('slide'); page.style.transform = `translateX(${x0 - $('.head').getBoundingClientRect().left}px)`
     page.offsetWidth; page.classList.add('slide'); page.style.transform = ''
   } },
-  look: { label: 'Aspetto e dimensione del testo', run: () => togglePop('look') },
-  focus: { label: 'Modalità concentrazione', key: '⌘⇧F', run: () => { html.classList.toggle('focus'); $('#d-focus').classList.toggle('on', html.classList.contains('focus')); onScroll() } },
-  dark: { label: 'Tema Grafite', run: () => setTheme('grafite') },
-  light: { label: 'Tema Foglio bianco', run: () => setTheme('bianco') },
-  wide: { label: 'Righe più larghe o più strette', run: () => { setPref('wide', !pref('wide', true)); refreshLook() } },
-  backdrop: { label: 'Cambia sfondo', run: () => { const k = Object.keys(BACKDROPS); setPref('backdrop', k[(k.indexOf(pref('backdrop', 'grafite')) + 1) % k.length]); refreshLook(); toast('Sfondo: ' + BACKDROPS[pref('backdrop')].name) } },
-  motion: { label: 'Sfondo in movimento sì o no', run: () => { setPref('motion', !pref('motion', true)); refreshLook() } },
-  edit: { label: 'Scrivi', key: '⌘E', run: () => toggleWriting() },
-  chat: { label: "Chat con l'IA", key: '⌘J', run: () => toggleChat() },
-  editElsewhere: { label: 'Apri in un altro editor', run: () => native('edit') },
-  reveal: { label: 'Mostra nel Finder', key: '⌘⇧R', run: () => native('reveal') },
-  back: { label: 'Indietro', key: '⌘[', run: () => native('back') },
-  forward: { label: 'Avanti', key: '⌘]', run: () => native('forward') },
-  top: { label: "Torna all'inizio", run: () => glide(0) },
-  find: { label: 'Cerca nella pagina', key: '⌘F', run: () => openFind() },
-  print: { label: 'Stampa o salva in PDF', key: '⌘P', run: () => native('print') },
-  foldAll: { label: 'Chiudi tutte le sezioni', run: () => $$('.sec').forEach(s => s.classList.add('folded')) },
-  unfoldAll: { label: 'Apri tutte le sezioni', run: () => $$('.sec').forEach(s => s.classList.remove('folded')) },
+  look: { label: t('Aspetto e dimensione del testo'), run: () => togglePop('look') },
+  focus: { label: t('Modalità concentrazione'), key: '⌘⇧F', run: () => { html.classList.toggle('focus'); $('#d-focus').classList.toggle('on', html.classList.contains('focus')); onScroll() } },
+  dark: { label: t('Tema Grafite'), run: () => setTheme('grafite') },
+  light: { label: t('Tema Foglio bianco'), run: () => setTheme('bianco') },
+  wide: { label: t('Righe più larghe o più strette'), run: () => { setPref('wide', !pref('wide', true)); refreshLook() } },
+  backdrop: { label: t('Cambia sfondo'), run: () => { const k = Object.keys(BACKDROPS); setPref('backdrop', k[(k.indexOf(pref('backdrop', 'grafite')) + 1) % k.length]); refreshLook(); toast(t('Sfondo: {name}', { name: BACKDROPS[pref('backdrop')].name })) } },
+  motion: { label: t('Sfondo in movimento sì o no'), run: () => { setPref('motion', !pref('motion', true)); refreshLook() } },
+  edit: { label: t('Scrivi'), key: '⌘E', run: () => toggleWriting() },
+  chat: { label: t("Chat con l'IA"), key: '⌘J', run: () => toggleChat() },
+  editElsewhere: { label: t('Apri in un altro editor'), run: () => native('edit') },
+  reveal: { label: t('Mostra nel Finder'), key: '⌘⇧R', run: () => native('reveal') },
+  back: { label: t('Indietro'), key: '⌘[', run: () => native('back') },
+  forward: { label: t('Avanti'), key: '⌘]', run: () => native('forward') },
+  top: { label: t("Torna all'inizio"), run: () => glide(0) },
+  find: { label: t('Cerca nella pagina'), key: '⌘F', run: () => openFind() },
+  print: { label: t('Stampa o salva in PDF'), key: '⌘P', run: () => native('print') },
+  foldAll: { label: t('Chiudi tutte le sezioni'), run: () => $$('.sec').forEach(s => s.classList.add('folded')) },
+  unfoldAll: { label: t('Apri tutte le sezioni'), run: () => $$('.sec').forEach(s => s.classList.remove('folded')) },
 }
 // ---------- Dock ----------
 function dock() {
   const b = (id, ic, tip, cmd) => `<button id="${id}" data-cmd="${cmd}" data-tip="${tip}" type="button">${icon(ic)}</button>`
   $('#dock').innerHTML =
-    b('d-side', PanelLeft, 'Barra laterale  ⌘B', 'sidebar') +
-    b('d-pal', Search, 'Cerca ovunque  ⌘K', 'palette') +
-    b('d-look', Type, 'Aspetto e testo', 'look') +
-    b('d-chat', Sparkles, "Chat con l'IA  ⌘J", 'chat') +
-    b('d-focus', Focus, 'Concentrazione  ⌘⇧F', 'focus') +
-    '<span id="d-hist"><span class="sep"></span>' + b('d-back', ArrowLeft, 'Indietro  ⌘[', 'back') + b('d-fwd', ArrowRight, 'Avanti  ⌘]', 'forward') + '</span>' +
-    '<span class="sep"></span>' + b('d-edit', SquarePen, 'Scrivi  ⌘E', 'edit') +
+    b('d-side', PanelLeft, t('Barra laterale') + '  ⌘B', 'sidebar') +
+    b('d-pal', Search, t('Cerca ovunque') + '  ⌘K', 'palette') +
+    b('d-look', Type, t('Aspetto e testo'), 'look') +
+    b('d-chat', Sparkles, t("Chat con l'IA") + '  ⌘J', 'chat') +
+    b('d-focus', Focus, t('Concentrazione') + '  ⌘⇧F', 'focus') +
+    '<span id="d-hist"><span class="sep"></span>' + b('d-back', ArrowLeft, t('Indietro') + '  ⌘[', 'back') + b('d-fwd', ArrowRight, t('Avanti') + '  ⌘]', 'forward') + '</span>' +
+    '<span class="sep"></span>' + b('d-edit', SquarePen, t('Scrivi') + '  ⌘E', 'edit') +
     '<span id="d-left"></span>'
 }
 let lastY = 0
@@ -93,7 +95,7 @@ addEventListener('mousemove', e => { if (e.clientY > innerHeight - 110) $('#dock
 // ---------- Sidebar: outline + files in the same folder ----------
 function sidebar() {
   $('#side').innerHTML = `
-    <div class="tabs"><button data-tab="outline" class="sel" type="button">Indice</button><button data-tab="files" type="button">Cartella</button></div>
+    <div class="tabs"><button data-tab="outline" class="sel" type="button">${t('Indice')}</button><button data-tab="files" type="button">${t('Cartella')}</button></div>
     <div id="outline" class="pane"></div><div id="files" class="pane" hidden></div>`
   document.body.insertAdjacentHTML('beforeend', '<div id="tagmenu"></div>')
   $('#side').addEventListener('contextmenu', tagMenu)
@@ -112,9 +114,9 @@ const fileTags = () => (pref('tags', {})[state.path] || {})
 
 function buildOutline() {
   const hs = $$('#doc h2, #doc h3'), tags = fileTags()
-  if (!hs.length) { $('#outline').innerHTML = '<p class="empty">Nessun titolo in questo file.</p>'; return }
+  if (!hs.length) { $('#outline').innerHTML = `<p class="empty">${t('Nessun titolo in questo file.')}</p>`; return }
   let n = 0, html_ = '', open = false
-  const tag = h => tags[h.id] ? `<span class="tag" style="--c:${TAGS[tags[h.id]]}">${tags[h.id]}</span>` : ''
+  const tag = h => tags[h.id] ? `<span class="tag" style="--c:${TAGS[tags[h.id]]}">${t(tags[h.id])}</span>` : ''
   hs.forEach((h, i) => {
     const row = `<span class="t">${esc(headText(h))}</span>${tag(h)}`
     if (h.tagName === 'H2') {
@@ -130,7 +132,7 @@ function buildOutline() {
     <div class="where"><svg viewBox="0 0 38 38"><circle cx="19" cy="19" r="17.5" class="ticks" pathLength="100"/><circle cx="19" cy="19" r="13" class="ring-bg"/><circle cx="19" cy="19" r="13" class="ring" id="o-ring" pathLength="100"/></svg>
       <div><b id="o-cur"></b><span id="o-sub"></span></div></div>
     <div class="map"><svg id="o-map"></svg>${html_}</div>
-    ${Object.keys(tags).length ? '' : '<p class="hint">Clic destro su un capitolo per dargli un\'etichetta</p>'}`
+    ${Object.keys(tags).length ? '' : `<p class="hint">${t("Clic destro su un capitolo per dargli un'etichetta")}</p>`}`
   heads = hs; lastK = -1; countWords()
   requestAnimationFrame(drawMap)
 }
@@ -163,11 +165,11 @@ function updateOutline(k, f, left, done, ahead) {
     $$('#o-map .st').forEach((c, i) => { c.classList.toggle('on', i === k); c.classList.toggle('read', i < k); c.setAttribute('r', i === k ? 3.5 : rows[i].classList.contains('h3') ? 1.75 : 3) })
     const h2s = $$('#outline .r.h2'), cur = rows[k], chap = cur.classList.contains('h2') ? cur : cur.parentNode.previousElementSibling
     $('#o-cur').textContent = cur.querySelector('.t').textContent
-    $('#o-cur').dataset.ch = h2s.indexOf(chap) + 1 ? `capitolo ${h2s.indexOf(chap) + 1} di ${h2s.length}` : ''
+    $('#o-cur').dataset.ch = h2s.indexOf(chap) + 1 ? t('capitolo {a} di {b}', { a: h2s.indexOf(chap) + 1, b: h2s.length }) : ''
   }
   // the fill glides between stations as you read, instead of jumping from one to the next
   const ys = $('#o-map')?.ys; if (ys) $('#o-fill')?.setAttribute('y2', ys[k] + (ys[k + 1] != null ? f * (ys[k + 1] - ys[k]) : 0))
-  const sub = [$('#o-cur').dataset.ch, done && 'finito'].filter(Boolean).join(' · ')
+  const sub = [$('#o-cur').dataset.ch, done && t('finito')].filter(Boolean).join(' · ')
   if ($('#o-sub').textContent !== sub) $('#o-sub').textContent = sub
   $('#o-ring').style.strokeDasharray = `${done ? 100 : Math.max(1, total ? 100 - ahead / total * 100 : 0)} 100`
 }
@@ -178,8 +180,8 @@ function tagMenu(e) {
   e.preventDefault()
   const id = r.getAttribute('href').slice(1), now = fileTags()[id]
   const m = $('#tagmenu')
-  m.innerHTML = Object.entries(TAGS).map(([k, c]) => `<button data-tag="${k}" class="${k === now ? 'sel' : ''}"><i style="background:${c}"></i>${k}</button>`).join('') +
-    (now ? '<button data-tag="">Togli etichetta</button>' : '')
+  m.innerHTML = Object.entries(TAGS).map(([k, c]) => `<button data-tag="${k}" class="${k === now ? 'sel' : ''}"><i style="background:${c}"></i>${t(k)}</button>`).join('') +
+    (now ? `<button data-tag="">${t('Togli etichetta')}</button>` : '')
   m.style.left = Math.min(e.clientX, innerWidth - 190) + 'px'; m.style.top = Math.min(e.clientY, innerHeight - 200) + 'px'
   m.classList.add('on')
   m.onclick = ev => {
@@ -193,10 +195,10 @@ function tagMenu(e) {
 
 async function loadFiles() {
   const files = await native('folder') || []
-  const ago = ms => { const m = (Date.now() - ms) / 60000; return m < 60 ? Math.max(1, Math.round(m)) + ' min' : m < 1440 ? Math.round(m / 60) + ' h' : Math.round(m / 1440) + ' g' }
+  const ago = ms => { const m = (Date.now() - ms) / 60000; return m < 60 ? Math.max(1, Math.round(m)) + ' min' : m < 1440 ? Math.round(m / 60) + ' h' : t('{n} g', { n: Math.round(m / 1440) }) }
   $('#files').innerHTML = files.length ? files.map(f =>
     `<a class="file${f.current ? ' cur' : ''}" data-open="${esc(f.path)}" href="#">${icon(FileText, 14)}<span>${esc(f.name.replace(/\.(md|markdown)$/i, ''))}</span><small>${ago(f.modified)}</small></a>`).join('')
-    : '<p class="empty">Solo questo file qui.</p>'
+    : `<p class="empty">${t('Solo questo file qui.')}</p>`
   state.files = files
 }
 
@@ -216,7 +218,7 @@ function frame() {
   const ahead = !tops.length || tops[0] >= line ? total : wordsFrom[k] - f * (wordsFrom[k] - (wordsFrom[k + 1] ?? 0))
   const left = Math.max(1, Math.ceil(ahead / 200)) // ~200 words a minute, a calm reading pace
   updateOutline(k, f, left, done, ahead)
-  $('#d-left').innerHTML = done ? '✓ finito' : `<b>${left}</b> min`
+  $('#d-left').innerHTML = done ? '✓ ' + t('finito') : `<b>${left}</b> min`
   dockVisibility()
   if (html.classList.contains('focus')) markCurrent()
   clearTimeout(saveT); saveT = setTimeout(() => native('scroll', { y: scroller.scrollTop }), 400)
@@ -252,7 +254,7 @@ function markCurrent() {
 // ---------- ⌘K palette ----------
 let palItems = [], palAt = 0, searchT
 function palette() {
-  $('#palette').innerHTML = `<div class="pal-box"><div class="pal-in">${icon(Search, 18)}<input placeholder="Vai a una sezione, apri un file, cerca nei file, cambia tema…" spellcheck="false"><kbd>esc</kbd></div><div class="pal-list"></div><div class="pal-ft"><span>${icon(CornerDownLeft, 12)} apri</span><span>↑↓ scegli</span><span>tre lettere cercano dentro tutti i file della cartella</span></div></div>`
+  $('#palette').innerHTML = `<div class="pal-box"><div class="pal-in">${icon(Search, 18)}<input placeholder="${t('Vai a una sezione, apri un file, cerca nei file, cambia tema…')}" spellcheck="false"><kbd>esc</kbd></div><div class="pal-list"></div><div class="pal-ft"><span>${icon(CornerDownLeft, 12)} ${t('apri')}</span><span>↑↓ ${t('scegli')}</span><span>${t('tre lettere cercano dentro tutti i file della cartella')}</span></div></div>`
   const input = $('#palette input')
   input.addEventListener('input', () => { palAt = 0; fillPalette(input.value) })
   input.addEventListener('keydown', e => {
@@ -268,16 +270,16 @@ const fold = s => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
 function fillPalette(q) {
   const f = fold(q.trim())
   const match = s => !f || fold(s).includes(f)
-  const heads = $$('#doc h2, #doc h3').map(h => ({ group: 'Sezioni', icon: Hash, label: h.textContent.replace(/^\d{2}/, ''), go: () => { glideTo(h); glow(h) } }))
-  const files = (state.files || []).filter(x => !x.current).map(x => ({ group: 'File nella cartella', icon: FileText, label: x.name, go: () => native('open', { path: x.path }) }))
-  const acts = Object.entries(COMMANDS).filter(([k]) => !['palette', 'find'].includes(k)).map(([k, c]) => ({ group: 'Azioni', icon: Sparkles, label: c.label, hint: c.key, go: () => setTimeout(() => c.run(), 30) }))
+  const heads = $$('#doc h2, #doc h3').map(h => ({ group: t('Sezioni'), icon: Hash, label: h.textContent.replace(/^\d{2}/, ''), go: () => { glideTo(h); glow(h) } }))
+  const files = (state.files || []).filter(x => !x.current).map(x => ({ group: t('File nella cartella'), icon: FileText, label: x.name, go: () => native('open', { path: x.path }) }))
+  const acts = Object.entries(COMMANDS).filter(([k]) => !['palette', 'find'].includes(k)).map(([k, c]) => ({ group: t('Azioni'), icon: Sparkles, label: c.label, hint: c.key, go: () => setTimeout(() => c.run(), 30) }))
   palItems = [...heads, ...files, ...acts].filter(x => match(x.label))
   paintPal()
   clearTimeout(searchT)
   if (f.length >= 3) searchT = setTimeout(async () => {
     const res = await native('search', { q: q.trim() }) || []
     if (fold($('#palette input').value.trim()) !== f) return
-    palItems = palItems.filter(x => x.group !== 'Nei file').concat(res.map(r => ({ group: 'Nei file', icon: FileText, label: r.text, hint: `${r.name}:${r.line}`, q, go: () => native('open', { path: r.path, find: q.trim() }) })))
+    palItems = palItems.filter(x => x.group !== t('Nei file')).concat(res.map(r => ({ group: t('Nei file'), icon: FileText, label: r.text, hint: `${r.name}:${r.line}`, q, go: () => native('open', { path: r.path, find: q.trim() }) })))
     paintPal()
   }, 180)
 }
@@ -287,7 +289,7 @@ function paintPal() {
     const head = x.group !== g ? `<div class="pal-g">${(g = x.group)}</div>` : ''
     const label = x.q ? esc(x.label).replace(new RegExp(esc(x.q).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'), m => `<mark>${m}</mark>`) : esc(x.label)
     return `${head}<div class="pal-i${i === palAt ? ' on' : ''}" data-i="${i}">${icon(x.icon, 15)}<span>${label}</span>${x.hint ? `<small>${esc(x.hint)}</small>` : ''}</div>`
-  }).join('') : '<div class="pal-empty">Niente da mostrare</div>'
+  }).join('') : `<div class="pal-empty">${t('Niente da mostrare')}</div>`
   $('.pal-i.on')?.scrollIntoView({ block: 'nearest' })
   $$('.pal-i').forEach(el => {
     el.onmousemove = () => { if (palAt !== +el.dataset.i) { palAt = +el.dataset.i; $$('.pal-i').forEach(x => x.classList.toggle('on', x === el)) } }
@@ -302,19 +304,21 @@ function popovers() {
   const fieldSw = ([k, b]) => { const f = fieldColors(b)
     return `<button data-bd="${k}" type="button"><b style="background:linear-gradient(135deg,${f[0]},${f[1]} 55%,${f[2]})"><i class="sw-panel"></i></b>${b.name}</button>` }
   $('#pop-look').innerHTML = `
-    <div class="pop-h">Tema</div>
+    <div class="pop-h">${t('Tema')}</div>
     <div class="swatches four">${Object.entries(THEMES).map(themeSw).join('')}</div>
-    <div class="pop-h">Colore</div>
-    <div class="wheel-row"><div id="wheel" title="Trascina per scegliere il colore"><i></i></div><button data-acc="" type="button" title="Quello scelto dal testo">Auto</button></div>
-    <div class="pop-h">Sfondo intorno</div>
+    <div class="pop-h">${t('Colore')}</div>
+    <div class="wheel-row"><div id="wheel" title="${t('Trascina per scegliere il colore')}"><i></i></div><button data-acc="" type="button" title="${t('Quello scelto dal testo')}">Auto</button></div>
+    <div class="pop-h">${t('Sfondo intorno')}</div>
     <div class="swatches">${Object.entries(BACKDROPS).map(fieldSw).join('')}</div>
-    <div class="pop-h">Dimensione del testo</div>
+    <div class="pop-h">${t('Dimensione del testo')}</div>
     <div class="seg"><button data-size="-1" type="button">${icon(Minus, 14)}</button><span id="size-lbl">100%</span><button data-size="1" type="button">${icon(Plus, 14)}</button></div>
-    <div class="pop-h">Tabelle</div>
-    <div class="seg"><button data-tb="scheda" type="button">Scheda</button><button data-tb="righe" type="button">Righe</button><button data-tb="rivista" type="button">Rivista</button></div>
-    <div class="pop-h">Righe</div>
-    <div class="seg two"><button data-wide="0" type="button">Comode</button><button data-wide="1" type="button">Larghe</button></div>
-    <button id="motion" class="toggle" data-cmd="motion" type="button"><span>Sfondo in movimento</span><i></i></button>`
+    <div class="pop-h">${t('Tabelle')}</div>
+    <div class="seg"><button data-tb="scheda" type="button">${t('Scheda')}</button><button data-tb="righe" type="button">${t('Righe|tabelle')}</button><button data-tb="rivista" type="button">${t('Rivista')}</button></div>
+    <div class="pop-h">${t('Righe')}</div>
+    <div class="seg two"><button data-wide="0" type="button">${t('Comode')}</button><button data-wide="1" type="button">${t('Larghe')}</button></div>
+    <div class="pop-h">${t('Lingua / Language')}</div>
+    <div class="seg two"><button data-lang="en" type="button">English</button><button data-lang="it" type="button">Italiano</button></div>
+    <button id="motion" class="toggle" data-cmd="motion" type="button"><span>${t('Sfondo in movimento')}</span><i></i></button>`
   // Colour wheel: angle = hue (red at the top, clockwise), distance from the centre = saturation. Live while dragging, saved on release.
   const wheel = $('#wheel'), pick = e => {
     const b = wheel.getBoundingClientRect(), R = b.width / 2, dx = e.clientX - b.left - R, dy = e.clientY - b.top - R
@@ -333,6 +337,7 @@ function popovers() {
     if (s) { const z = await native('zoom', { step: +s.dataset.size }); if (z) $('#size-lbl').textContent = Math.round(z * 100) + '%' }
     if (w) { setPref('wide', w.dataset.wide === '1'); refreshLook() }
     const tb = e.target.closest('[data-tb]'); if (tb) { setPref('tables', tb.dataset.tb); refreshLook() }
+    const lg = e.target.closest('[data-lang]'); if (lg && lg.dataset.lang !== lang) native('lang', { lang: lg.dataset.lang })   // the app reloads every window
     ui.themeChanged()
   })
 }
@@ -369,38 +374,38 @@ ui.toast = toast
 // ---------- Everything clickable inside the page ----------
 function clicks() {
   document.addEventListener('click', e => {
-    const t = e.target
-    const cmd = t.closest('[data-cmd]'); if (cmd) { COMMANDS[cmd.dataset.cmd].run(); return }
-    if (!t.closest('.pop') && !t.closest('#dock')) closePops()
-    if (!t.closest('#side') && !t.closest('#dock')) html.classList.remove('peek')
+    const el = e.target
+    const cmd = el.closest('[data-cmd]'); if (cmd) { COMMANDS[cmd.dataset.cmd].run(); return }
+    if (!el.closest('.pop') && !el.closest('#dock')) closePops()
+    if (!el.closest('#side') && !el.closest('#dock')) html.classList.remove('peek')
 
-    const open = t.closest('[data-open]'); if (open) { e.preventDefault(); native('open', { path: open.dataset.open }); return }
+    const open = el.closest('[data-open]'); if (open) { e.preventDefault(); native('open', { path: open.dataset.open }); return }
 
-    const copy = t.closest('.copy')
-    if (copy) { native('copy', { text: [...copy.closest('.code').querySelectorAll('.ln')].map(l => l.textContent).join('\n') }); flash(copy, 'Copiato ✓'); return }
-    const wrap = t.closest('.wrap'); if (wrap) { wrap.closest('.code').classList.toggle('wrapped'); wrap.classList.toggle('on'); return }
+    const copy = el.closest('.copy')
+    if (copy) { native('copy', { text: [...copy.closest('.code').querySelectorAll('.ln')].map(l => l.textContent).join('\n') }); flash(copy, t('Copiato ✓')); return }
+    const wrap = el.closest('.wrap'); if (wrap) { wrap.closest('.code').classList.toggle('wrapped'); wrap.classList.toggle('on'); return }
 
-    const fold = t.closest('.fold'); if (fold) { fold.closest('.sec').classList.toggle('folded'); return }
+    const fold = el.closest('.fold'); if (fold) { fold.closest('.sec').classList.toggle('folded'); return }
 
-    const th = t.closest('th.sortable'); if (th) { sortTable(th); return }
-    const path = t.closest('.path')
-    if (path) { Promise.resolve(native('finder', { path: path.dataset.path })).then(ok => ok || toast('Non trovato: ' + path.dataset.path)); return }
-    const tb = t.closest('[data-tbl]')
+    const th = el.closest('th.sortable'); if (th) { sortTable(th); return }
+    const path = el.closest('.path')
+    if (path) { Promise.resolve(native('finder', { path: path.dataset.path })).then(ok => ok || toast(t('Non trovato: {path}', { path: path.dataset.path }))); return }
+    const tb = el.closest('[data-tbl]')
     if (tb) {
       const table = tb.closest('.table').querySelector('table')
-      if (tb.dataset.tbl === 'csv') { native('copy', { text: toCSV(table) }); flash(tb, 'Copiata ✓') }
+      if (tb.dataset.tbl === 'csv') { native('copy', { text: toCSV(table) }); flash(tb, t('Copiata ✓')) }
       else openViewer(table.cloneNode(true), 'table')
       return
     }
 
-    const mer = t.closest('.mermaid:not(.err)'); if (mer && !t.closest('#viewer')) { openViewer(mer.querySelector('svg').cloneNode(true), 'diagram'); return }
+    const mer = el.closest('.mermaid:not(.err)'); if (mer && !el.closest('#viewer')) { openViewer(mer.querySelector('svg').cloneNode(true), 'diagram'); return }
 
-    const img = t.closest('#doc img'); if (img) { openGallery(img); return }
-    if (t.closest('#lightbox')) { if (t.closest('.lb-nav')) return; $('#lightbox').classList.remove('on'); return }
-    if (t.closest('#viewer') && (t.id === 'viewer' || t.closest('.v-close'))) { $('#viewer').classList.remove('on'); return }
+    const img = el.closest('#doc img'); if (img) { openGallery(img); return }
+    if (el.closest('#lightbox')) { if (el.closest('.lb-nav')) return; $('#lightbox').classList.remove('on'); return }
+    if (el.closest('#viewer') && (el.id === 'viewer' || el.closest('.v-close'))) { $('#viewer').classList.remove('on'); return }
 
     // With <base> set, "#x" would resolve to another URL: scroll in place instead.
-    const a = t.closest('a[href^="#"]')
+    const a = el.closest('a[href^="#"]')
     if (a) {
       e.preventDefault()
       const target = document.getElementById(decodeURIComponent(a.getAttribute('href').slice(1)))
@@ -425,7 +430,7 @@ function clicks() {
         const text = await native('read', { path: link.href.split('#')[0] })
         if (text == null || !link.matches(':hover')) return
         const body = text.replace(/^---[\s\S]*?---\s*/, '').slice(0, 1400)
-        showPop(link, `<div class="peek">${md.render(body)}</div><div class="peek-ft">${esc(decodeURIComponent(link.getAttribute('href')))} · clic per aprire, ⌘clic in una nuova finestra</div>`, true)
+        showPop(link, `<div class="peek">${md.render(body)}</div><div class="peek-ft">${esc(decodeURIComponent(link.getAttribute('href')))} · ${t('clic per aprire, ⌘clic in una nuova finestra')}</div>`, true)
       }, 380)
     }
   })
@@ -494,6 +499,7 @@ function openGallery(img) {
 let hits = [], at = -1
 function finder() {
   const input = $('#find input')
+  input.placeholder = t('Cerca nella pagina'); $('#viewer .v-close').textContent = t('Chiudi') + '  esc'
   input.addEventListener('input', search)
   input.addEventListener('keydown', e => {
     if (e.key === 'Enter') { e.preventDefault(); findNext(e.shiftKey) }
@@ -522,7 +528,7 @@ function search() {
       const m = document.createElement('span'); m.className = 'find-hit'; r.surroundContents(m); hits.unshift(m)
     }
   }
-  $('#find .n').textContent = q ? (hits.length ? `${hits.length}` : 'nessuno') : ''
+  $('#find .n').textContent = q ? (hits.length ? `${hits.length}` : t('nessuno')) : ''
   if (hits.length) findNext(false)
 }
 function findNext(back) {
@@ -530,7 +536,7 @@ function findNext(back) {
   hits[at]?.classList.remove('cur')
   at = (at + (back ? -1 : 1) + hits.length) % hits.length
   hits[at].classList.add('cur')
-  $('#find .n').textContent = `${at + 1} di ${hits.length}`
+  $('#find .n').textContent = t('{a} di {b}', { a: at + 1, b: hits.length })
   hits[at].closest('.sec')?.classList.remove('folded')
   const r = hits[at].getBoundingClientRect()
   glide(scroller.scrollTop + r.top - innerHeight / 3)

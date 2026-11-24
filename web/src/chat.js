@@ -7,6 +7,7 @@ import { ui, icon } from './ui.js'
 import { saveFile } from './write.js'
 import { isWriting, closeWriting } from './editor.js'
 import { Plus, Settings2, X, ArrowUp, Square } from 'lucide'
+import { t } from './i18n.js'
 
 const $ = s => document.querySelector(s)
 const DEFAULT_MODEL = { anthropic: 'claude-opus-5-5', openai: '' }
@@ -22,21 +23,21 @@ export function initChat() {
   box = document.createElement('aside'); box.id = 'chat'
   box.innerHTML = `
     <header><b>Chat</b><span class="model"></span>
-      <button data-x="new" title="Nuova chat">${icon(Plus, 15)}</button><button data-x="set" title="Impostazioni">${icon(Settings2, 15)}</button><button data-x="close" title="Chiudi  ⌘J">${icon(X, 15)}</button></header>
+      <button data-x="new" title="${t('Nuova chat')}">${icon(Plus, 15)}</button><button data-x="set" title="${t('Impostazioni')}">${icon(Settings2, 15)}</button><button data-x="close" title="${t('Chiudi')}  ⌘J">${icon(X, 15)}</button></header>
     <div class="settings" hidden>
-      <div class="pop-h">Modello</div>
-      <div class="seg"><button data-p="anthropic" type="button">Claude</button><button data-p="openai" type="button">Locale o altro</button></div>
-      <label class="f url"><span>Indirizzo</span><input name="url" placeholder="http://localhost:11434/v1" spellcheck="false"><small>Ollama: localhost:11434/v1 · LM Studio: localhost:1234/v1</small></label>
-      <label class="f"><span>Modello</span><select name="model"></select><small class="modelhint"></small></label>
-      <label class="f"><span>Le tue regole per l'IA</span><textarea name="rules" rows="3" placeholder="Es. rispondi in modo informale, usa esempi di elettronica"></textarea><small>Valgono in ogni chat, insieme a quelle di Leggio: andare al punto, scrivere semplice, niente muri di testo.</small></label>
-      <label class="f"><span>Chiave API</span><input name="key" type="password" spellcheck="false" autocomplete="off"><small class="keyhint"></small></label>
-      <button class="done" type="button">Fatto</button>
+      <div class="pop-h">${t('Modello')}</div>
+      <div class="seg"><button data-p="anthropic" type="button">Claude</button><button data-p="openai" type="button">${t('Locale o altro')}</button></div>
+      <label class="f url"><span>${t('Indirizzo')}</span><input name="url" placeholder="http://localhost:11434/v1" spellcheck="false"><small>Ollama: localhost:11434/v1 · LM Studio: localhost:1234/v1</small></label>
+      <label class="f"><span>${t('Modello')}</span><select name="model"></select><small class="modelhint"></small></label>
+      <label class="f"><span>${t("Le tue regole per l'IA")}</span><textarea name="rules" rows="3" placeholder="${t('Es. rispondi in modo informale, usa esempi di elettronica')}"></textarea><small>${t('Valgono in ogni chat, insieme a quelle di Leggio: andare al punto, scrivere semplice, niente muri di testo.')}</small></label>
+      <label class="f"><span>${t('Chiave API')}</span><input name="key" type="password" spellcheck="false" autocomplete="off"><small class="keyhint"></small></label>
+      <button class="done" type="button">${t('Fatto')}</button>
     </div>
     <div class="msgs"></div>
     <form class="composer">
-      <div class="focus" hidden><span></span><button type="button" title="Togli">${icon(X, 12)}</button></div>
-      <textarea rows="1" placeholder="Chiedi qualcosa sul documento…"></textarea>
-      <button class="send" type="submit" title="Invia  ↵">${icon(ArrowUp, 16)}</button>
+      <div class="focus" hidden><span></span><button type="button" title="${t('Togli')}">${icon(X, 12)}</button></div>
+      <textarea rows="1" placeholder="${t('Chiedi qualcosa sul documento…')}"></textarea>
+      <button class="send" type="submit" title="${t('Invia')}  ↵">${icon(ArrowUp, 16)}</button>
     </form>`
   document.body.append(box)
 
@@ -69,11 +70,11 @@ export function toggleChat(open = !document.documentElement.classList.contains('
   if (open) { draw(); setTimeout(() => box.querySelector('textarea').focus(), 60) }
 }
 
-function setFocus(t) {
-  focus = t.slice(0, 3000)
+function setFocus(sel) {
+  focus = sel.slice(0, 3000)
   const f = box.querySelector('.focus')
   f.hidden = !focus
-  f.querySelector('span').textContent = focus ? `Su: «${focus.length > 90 ? focus.slice(0, 90) + '…' : focus}»` : ''
+  f.querySelector('span').textContent = focus ? t('Su: «{text}»', { text: focus.length > 90 ? focus.slice(0, 90) + '…' : focus }) : ''
 }
 
 // ---------- settings ----------
@@ -98,21 +99,21 @@ async function fillSettings() {
   s.querySelector('[name=url]').value = pref('chatUrl', '')
   s.querySelector('[name=rules]').value = pref('chatRules', '')
   const has = await native('keyHas', { account: p })
-  s.querySelector('[name=key]').placeholder = has ? '•••••••• salvata' : p === 'anthropic' ? 'sk-ant-…' : 'facoltativa per i modelli locali'
-  s.querySelector('.keyhint').textContent = has ? 'Sta nel Portachiavi del Mac. Scrivine una nuova per cambiarla, vuota per toglierla.' : 'Resta nel Portachiavi del Mac, non nei file di Leggio.'
+  s.querySelector('[name=key]').placeholder = has ? '•••••••• ' + t('salvata') : p === 'anthropic' ? 'sk-ant-…' : t('facoltativa per i modelli locali')
+  s.querySelector('.keyhint').textContent = has ? t('Sta nel Portachiavi del Mac. Scrivine una nuova per cambiarla, vuota per toglierla.') : t('Resta nel Portachiavi del Mac, non nei file di Leggio.')
   fillModels()
 }
 // The menu lists what the provider really offers (asked through the app); Claude has a fallback list before a key exists.
 async function fillModels() {
   const p = provider(), sel = box.querySelector('[name=model]'), hint = box.querySelector('.modelhint')
-  sel.innerHTML = '<option>Cerco i modelli…</option>'; sel.disabled = true
+  sel.innerHTML = `<option>${t('Cerco i modelli…')}</option>`; sel.disabled = true
   let list = (await native('chatModels', { provider: p, url: pref('chatUrl', '') })) || []
   if (p === 'anthropic') list = list.length ? list : CLAUDE
   const cur = model()
   if (cur && !list.includes(cur)) list = [cur, ...list]
   sel.disabled = !list.length
-  sel.innerHTML = list.length ? list.map(id => `<option value="${esc(id)}"${id === cur ? ' selected' : ''}>${esc(nice(id))}</option>`).join('') : '<option>Nessun modello trovato</option>'
-  hint.textContent = !list.length ? 'Avvia Ollama o LM Studio, poi riapri le impostazioni.' : ''
+  sel.innerHTML = list.length ? list.map(id => `<option value="${esc(id)}"${id === cur ? ' selected' : ''}>${esc(nice(id))}</option>`).join('') : `<option>${t('Nessun modello trovato')}</option>`
+  hint.textContent = !list.length ? t('Avvia Ollama o LM Studio, poi riapri le impostazioni.') : ''
   if (!cur && list[0]) setPref('chatModel_' + p, list[0])
   draw()
 }
@@ -153,15 +154,15 @@ ${state.text}
 async function send() {
   const ta = box.querySelector('textarea'), q = ta.value.trim()
   if (!q || busy) return
-  if (provider() === 'anthropic' && !await native('keyHas', { account: 'anthropic' })) { showSettings(true); return ui.toast('Prima metti la chiave API di Claude') }
-  const content = focus ? `Il mio focus è questo pezzo del documento:\n«${focus}»\n\n${q}` : q
+  if (provider() === 'anthropic' && !await native('keyHas', { account: 'anthropic' })) { showSettings(true); return ui.toast(t('Prima metti la chiave API di Claude')) }
+  const content = focus ? `${t('Il mio focus è questo pezzo del documento:')}\n«${focus}»\n\n${q}` : q
   msgs.push({ role: 'user', content, shown: q, focus }, { role: 'assistant', content: '' })
   ta.value = ''; ta.style.height = 'auto'; setFocus('')
   busy = 'c' + Date.now()
   draw()
   const ok = await native('chat', { id: busy, provider: provider(), model: model(), url: pref('chatUrl', ''), system: system(),
     messages: msgs.slice(0, -1).map(m => ({ role: m.role, content: m.content })) })
-  if (ok === null) on({ id: busy, type: 'error', text: 'La chat funziona solo dentro l\'app.' })
+  if (ok === null) on({ id: busy, type: 'error', text: t("La chat funziona solo dentro l'app.") })
 }
 function stop() { if (busy) { native('chatStop', { id: busy }); on({ id: busy, type: 'done' }) } }
 
@@ -181,7 +182,7 @@ function draw() {
   box.querySelector('.model').textContent = nice(model())
   const list = box.querySelector('.msgs')
   list.innerHTML = msgs.length ? msgs.map((m, i) => bubble(m, i)).join('') :
-    `<div class="empty"><b>Chiedi qualcosa su questo file</b><p>Un riassunto, cosa manca, una tabella da sistemare. Seleziona un pezzo del testo per concentrarti su quello.</p></div>`
+    `<div class="empty"><b>${t('Chiedi qualcosa su questo file')}</b><p>${t('Un riassunto, cosa manca, una tabella da sistemare. Seleziona un pezzo del testo per concentrarti su quello.')}</p></div>`
   box.querySelector('.send').innerHTML = icon(busy ? Square : ArrowUp, 16)
   list.scrollTop = list.scrollHeight
 }
@@ -199,17 +200,17 @@ function userBubble(m) {
 }
 // Text before the first edit, then one card per complete edit; an edit still arriving shows as "preparo…".
 function aiInner(m, i) {
-  const t = m.content, cut = t.indexOf('<edit>')
-  let html = md.render(cut < 0 ? t : t.slice(0, cut))
-  const edits = [...t.matchAll(EDIT)]
+  const c = m.content, cut = c.indexOf('<edit>')
+  let html = md.render(cut < 0 ? c : c.slice(0, cut))
+  const edits = [...c.matchAll(EDIT)]
   edits.forEach((e, k) => {
     const done = m.applied?.[k]
     html += `<div class="edit${done ? ' done' : ''}"><del>${esc(trimNl(e[1]))}</del>${trimNl(e[2]) ? `<ins>${esc(trimNl(e[2]))}</ins>` : ''}
-      <button data-apply="${i}:${k}" type="button"${done ? ' disabled' : ''}>${done ? 'Applicata' : 'Applica'}</button></div>`
+      <button data-apply="${i}:${k}" type="button"${done ? ' disabled' : ''}>${done ? t('Applicata') : t('Applica')}</button></div>`
   })
-  const after = t.slice(t.lastIndexOf('</edit>') + 7)
+  const after = c.slice(c.lastIndexOf('</edit>') + 7)
   if (edits.length && after.trim() && !after.includes('<edit>')) html += md.render(after)
-  if (busy && i === msgs.length - 1) html += t.slice(cut).replace(EDIT, '').includes('<edit>') ? '<p class="wait">Preparo una modifica…</p>' : t ? '' : '<p class="wait">Penso…</p>'
+  if (busy && i === msgs.length - 1) html += c.slice(cut).replace(EDIT, '').includes('<edit>') ? `<p class="wait">${t('Preparo una modifica…')}</p>` : c ? '' : `<p class="wait">${t('Penso…')}</p>`
   if (m.error) html += `<p class="err">${esc(m.error)}</p>`
   return html
 }
@@ -218,8 +219,8 @@ async function apply(btn) {
   const [i, k] = btn.dataset.apply.split(':').map(Number), m = msgs[i], e = [...m.content.matchAll(EDIT)][k]
   if (isWriting()) await closeWriting()
   const find = trimNl(e[1]), at = state.text.indexOf(find)
-  if (at < 0) return ui.toast('Questo pezzo non è più nel file così com\'era')
-  await saveFile(state.text.slice(0, at) + trimNl(e[2]) + state.text.slice(at + find.length), 'Modifica applicata')
+  if (at < 0) return ui.toast(t("Questo pezzo non è più nel file così com'era"))
+  await saveFile(state.text.slice(0, at) + trimNl(e[2]) + state.text.slice(at + find.length), t('Modifica applicata'))
   ;(m.applied ||= {})[k] = true
   draw()
 }

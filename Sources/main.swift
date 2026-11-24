@@ -13,6 +13,32 @@ var prefs: [String: Any] {
 
 func isMarkdown(_ u: URL) -> Bool { markdownExtensions.contains(u.pathExtension.lowercased()) }
 
+/// Interface language: English unless the reader picked Italian (prefs "lang"). Texts are written in Italian and looked up here.
+var italian: Bool { prefs["lang"] as? String == "it" }
+func L(_ it: String) -> String { italian ? it : english[it] ?? it }
+let english: [String: String] = [
+    "Informazioni su Leggio": "About Leggio", "Nascondi Leggio": "Hide Leggio", "Nascondi altre": "Hide Others", "Esci da Leggio": "Quit Leggio",
+    "Apri…": "Open…", "Scrivi": "Write", "Apri in un altro editor": "Open in Another Editor", "Mostra nel Finder": "Show in Finder",
+    "Chiudi": "Close", "Stampa / PDF…": "Print / PDF…",
+    "Modifica": "Edit", "Annulla": "Undo", "Ripeti": "Redo", "Taglia": "Cut", "Copia": "Copy", "Incolla": "Paste", "Seleziona tutto": "Select All",
+    "Cerca nella pagina…": "Find in Page…", "Trova successivo": "Find Next", "Trova precedente": "Find Previous", "Cerca ovunque…": "Search Everywhere…",
+    "Vista": "View", "Barra laterale": "Sidebar", "Concentrazione": "Focus", "Chat con l'IA": "Chat with AI",
+    "Scegli tema…": "Choose Theme…", "Tema successivo": "Next Theme", "Scegli font…": "Choose Font…", "Font successivo": "Next Font",
+    "Righe larghe o comode": "Wide or Comfortable Lines", "Sfondo animato": "Moving Backdrop",
+    "Ingrandisci testo": "Bigger Text", "Riduci testo": "Smaller Text", "Dimensione reale": "Actual Size",
+    "Chiudi tutte le sezioni": "Collapse All Sections", "Apri tutte le sezioni": "Expand All Sections", "Schermo intero": "Enter Full Screen",
+    "Vai": "Go", "Indietro": "Back", "Avanti": "Forward", "Torna all'inizio": "Back to Top", "Finestra": "Window", "Riduci nel Dock": "Minimize",
+    "modificato": "modified",
+    "Manca la chiave API di Claude: aprila nelle impostazioni della chat.": "Claude's API key is missing: add it in the chat settings.",
+    "Indirizzo del modello non valido.": "The model address is not valid.", "Errore": "Error", "Errore dal servizio": "Error from the service",
+    "Claude ha rifiutato di rispondere a questa richiesta.": "Claude declined to answer this request.",
+    "Non riesco a raggiungere il modello:": "Can't reach the model:",
+]
+/// Runs before any page script, so the page is built in the right language from the first frame.
+func langScript() -> WKUserScript {
+    WKUserScript(source: "window.leggioLang = \"\(italian ? "it" : "en")\"", injectionTime: .atDocumentStart, forMainFrameOnly: true)
+}
+
 /// Same background as the page (black like Linear, white like Apple), so nothing flashes while it loads.
 let pageBackground = NSColor(name: nil) { $0.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
     ? NSColor(srgbRed: 8 / 255, green: 9 / 255, blue: 10 / 255, alpha: 1) : .white }
@@ -44,13 +70,14 @@ final class Reader: NSWindowController, NSWindowDelegate, WKNavigationDelegate {
     private var modified: Date?
     private var poll: Timer?
     private var chats: [String: Task<Void, Never>] = [:]
-    private var pageReady = false
+    fileprivate var pageReady = false
     private var pending: (fresh: Bool, anchor: String?, find: String?) = (true, nil, nil)
 
     init(url: URL) {
         self.url = url
         let config = WKWebViewConfiguration()
         config.userContentController.addScriptMessageHandler(bridge, contentWorld: .page, name: "leggio")
+        config.userContentController.addUserScript(langScript())
         web = WKWebView(frame: .zero, configuration: config)
         let win = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1180, height: 1000),
                            styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
@@ -93,6 +120,7 @@ final class Reader: NSWindowController, NSWindowDelegate, WKNavigationDelegate {
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         pageReady = true
         render()
+        poll?.invalidate()   // a reload (language change) finishes loading again
         poll = Timer.scheduledTimer(withTimeInterval: 0.7, repeats: true) { [weak self] _ in self?.reloadIfChanged() }
     }
 
@@ -112,13 +140,13 @@ final class Reader: NSWindowController, NSWindowDelegate, WKNavigationDelegate {
         guard let data = try? Data(contentsOf: url) else { return }
         let text = String(data: data, encoding: .utf8) ?? String(decoding: data, as: UTF8.self)
         let f = DateFormatter()
-        f.locale = Locale(identifier: "it_IT")
+        f.locale = Locale(identifier: italian ? "it_IT" : "en_US")
         f.dateFormat = "d MMM yyyy, HH:mm"
         let saved = (defaults.dictionary(forKey: "scroll") ?? [:])[url.path] as? Double ?? 0
         var args: [String: Any] = [
             "text": text, "base": url.deletingLastPathComponent().absoluteString,
             "path": url.absoluteString, "name": url.lastPathComponent,
-            "modified": modified.map { "modificato " + f.string(from: $0) } ?? "",
+            "modified": modified.map { L("modificato") + " " + f.string(from: $0) } ?? "",
             "fresh": pending.fresh, "prefs": prefs, "savedY": saved,
             "canBack": !back.isEmpty, "canForward": !forward.isEmpty,
         ]
@@ -175,6 +203,16 @@ final class Reader: NSWindowController, NSWindowDelegate, WKNavigationDelegate {
             var p = prefs; p["mode"] = b["mode"]; prefs = p
             Reader.open.forEach { applyMode($0.window) }
             reply(nil, nil)
+        case "lang":
+            // New language: every window reloads with the new script (didFinish renders the file again), the menu is rebuilt.
+            var p = prefs; p["lang"] = b["lang"] as? String == "it" ? "it" : "en"; prefs = p
+            reply(nil, nil)
+            NSApp.mainMenu = (NSApp.delegate as? AppDelegate)?.makeMenu()
+            for r in Reader.open {
+                let c = r.web.configuration.userContentController
+                c.removeAllUserScripts(); c.addUserScript(langScript())
+                r.pageReady = false; r.web.reload()
+            }
         case "folder":
             reply(folderFiles(), nil)
         case "read":
@@ -342,16 +380,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         else if Reader.open.isEmpty { NSApp.terminate(nil) }
     }
 
-    private func makeMenu() -> NSMenu {
+    func makeMenu() -> NSMenu {
         let main = NSMenu()
         func sub(_ title: String, _ items: [NSMenuItem]) -> NSMenu {
-            let m = NSMenu(title: title)
+            let m = NSMenu(title: L(title))
             items.forEach(m.addItem)
             let host = NSMenuItem(); host.submenu = m; main.addItem(host)
             return m
         }
         func item(_ t: String, _ a: Selector?, _ k: String = "", _ mods: NSEvent.ModifierFlags = .command) -> NSMenuItem {
-            let i = NSMenuItem(title: t, action: a, keyEquivalent: k); i.keyEquivalentModifierMask = mods; return i
+            let i = NSMenuItem(title: L(t), action: a, keyEquivalent: k); i.keyEquivalentModifierMask = mods; return i
         }
         func page(_ t: String, _ c: String, _ k: String = "", _ mods: NSEvent.ModifierFlags = .command) -> NSMenuItem {
             let i = item(t, #selector(Reader.pageCommand(_:)), k, mods); i.representedObject = c; return i
@@ -479,7 +517,7 @@ enum Chat {
         let say = { (type: String, text: String) in emit(["id": id, "type": type, "text": text]) }
         var req: URLRequest
         if provider == "anthropic" {
-            guard let key = Keys.get("anthropic") else { return say("error", "Manca la chiave API di Claude: aprila nelle impostazioni della chat.") }
+            guard let key = Keys.get("anthropic") else { return say("error", L("Manca la chiave API di Claude: aprila nelle impostazioni della chat.")) }
             req = URLRequest(url: URL(string: "https://api.anthropic.com/v1/messages")!)
             req.setValue(key, forHTTPHeaderField: "x-api-key")
             req.setValue("2026-10-21", forHTTPHeaderField: "anthropic-version")
@@ -492,7 +530,7 @@ enum Chat {
             req.httpBody = try? JSONSerialization.data(withJSONObject: body)
         } else {
             let base = (b["url"] as? String ?? "http://localhost:11434/v1").trimmingCharacters(in: CharacterSet(charactersIn: "/ "))
-            guard let u = URL(string: base + "/chat/completions") else { return say("error", "Indirizzo del modello non valido.") }
+            guard let u = URL(string: base + "/chat/completions") else { return say("error", L("Indirizzo del modello non valido.")) }
             req = URLRequest(url: u)
             if let key = Keys.get("openai"), !key.isEmpty { req.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization") }
             req.httpBody = try? JSONSerialization.data(withJSONObject: ["model": model, "stream": true, "messages": [["role": "system", "content": system]] + messages])
@@ -505,7 +543,7 @@ enum Chat {
             if let h = resp as? HTTPURLResponse, h.statusCode != 200 {
                 var raw = ""; for try await l in bytes.lines { raw += l; if raw.count > 2000 { break } }
                 let msg = ((try? JSONSerialization.jsonObject(with: Data(raw.utf8))) as? [String: Any]).flatMap { ($0["error"] as? [String: Any])?["message"] as? String ?? $0["error"] as? String }
-                return say("error", "Errore \(h.statusCode): \(msg ?? String(raw.prefix(300)))")
+                return say("error", L("Errore") + " \(h.statusCode): \(msg ?? String(raw.prefix(300)))")
             }
             for try await line in bytes.lines {
                 guard line.hasPrefix("data:") else { continue }
@@ -517,9 +555,9 @@ enum Chat {
                     case "content_block_delta":
                         if let d = e["delta"] as? [String: Any], d["type"] as? String == "text_delta", let t = d["text"] as? String { say("text", t) }
                     case "message_delta":
-                        if (e["delta"] as? [String: Any])?["stop_reason"] as? String == "refusal" { say("error", "Claude ha rifiutato di rispondere a questa richiesta.") }
+                        if (e["delta"] as? [String: Any])?["stop_reason"] as? String == "refusal" { say("error", L("Claude ha rifiutato di rispondere a questa richiesta.")) }
                     case "error":
-                        say("error", ((e["error"] as? [String: Any])?["message"] as? String) ?? "Errore dal servizio")
+                        say("error", ((e["error"] as? [String: Any])?["message"] as? String) ?? L("Errore dal servizio"))
                     default: break
                     }
                 } else if let c = (e["choices"] as? [[String: Any]])?.first, let d = c["delta"] as? [String: Any], let t = d["content"] as? String {
@@ -530,7 +568,7 @@ enum Chat {
         } catch is CancellationError {
             say("done", "")
         } catch {
-            say(Task.isCancelled ? "done" : "error", Task.isCancelled ? "" : "Non riesco a raggiungere il modello: \(error.localizedDescription)")
+            say(Task.isCancelled ? "done" : "error", Task.isCancelled ? "" : L("Non riesco a raggiungere il modello:") + " " + error.localizedDescription)
         }
     }
 }

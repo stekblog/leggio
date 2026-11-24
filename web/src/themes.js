@@ -1,4 +1,5 @@
 // Look: black (Linear) or white (Apple) following the Mac, one small accent picked from the text, and a dark moving cover.
+import { t } from './i18n.js'
 
 export const ACCENTS = {
   elettronica: '#4cc9b0', soldi: '#e5b454', musica: '#f0806a', codice: '#7b93ff',
@@ -39,23 +40,23 @@ export const isDark = () => dark.matches
 
 // Themes = the reading panel. 'bianco' is the only light one (the window follows it).
 export const THEMES = {
-  bianco: { name: 'Foglio bianco', base: '#fcfcfd', light: true },
-  nero: { name: 'Nero', base: '#0c0d10' },
-  grafite: { name: 'Grafite', base: '#1c1d21' },
-  oceano: { name: 'Oceano', base: '#0f1828' },
+  bianco: { name: t('Foglio bianco'), base: '#fcfcfd', light: true },
+  nero: { name: t('Nero'), base: '#0c0d10' },
+  grafite: { name: t('Grafite'), base: '#1c1d21' },
+  oceano: { name: t('Oceano'), base: '#0f1828' },
 }
 // Backdrops = only the moving field around the panel. Each one must look different from the others.
 export const BACKDROPS = {
-  notte: { name: 'Notte', field: ['#3550d6', '#10142e', '#2a7fc0'] },
-  grafite: { name: 'Grafite', field: ['#8b93a3', '#3d4350', '#a8957f'] },
-  oceano: { name: 'Oceano', field: ['#19c3c9', '#0b6fa8', '#0a3d6b'] },
-  bosco: { name: 'Bosco', field: ['#2fbf8a', '#0f6e6a', '#b8c94a'] },
-  prugna: { name: 'Prugna', field: ['#c04fd6', '#5b3fd9', '#f0607a'] },
-  tramonto: { name: 'Tramonto', field: ['#ff8a3d', '#e0457b', '#7a3fd1'] },
-  argento: { name: 'Argento', field: ['#9a9ea6', '#2c2e33', '#5b5f66'] },
-  ciano: { name: 'Ciano', field: ['#4a78b8', '#1b2338', '#2fb6c9'] },
-  ametista: { name: 'Ametista', field: ['#7a5bb0', '#2a1f3d', '#b07ad0'] },
-  muschio: { name: 'Muschio', field: ['#7c8869', '#22261f', '#a3ad93'] },
+  notte: { name: t('Notte'), field: ['#3550d6', '#10142e', '#2a7fc0'] },
+  grafite: { name: t('Grafite'), field: ['#8b93a3', '#3d4350', '#a8957f'] },
+  oceano: { name: t('Oceano'), field: ['#19c3c9', '#0b6fa8', '#0a3d6b'] },
+  bosco: { name: t('Bosco'), field: ['#2fbf8a', '#0f6e6a', '#b8c94a'] },
+  prugna: { name: t('Prugna'), field: ['#c04fd6', '#5b3fd9', '#f0607a'] },
+  tramonto: { name: t('Tramonto'), field: ['#ff8a3d', '#e0457b', '#7a3fd1'] },
+  argento: { name: t('Argento'), field: ['#9a9ea6', '#2c2e33', '#5b5f66'] },
+  ciano: { name: t('Ciano'), field: ['#4a78b8', '#1b2338', '#2fb6c9'] },
+  ametista: { name: t('Ametista'), field: ['#7a5bb0', '#2a1f3d', '#b07ad0'] },
+  muschio: { name: t('Muschio'), field: ['#7c8869', '#22261f', '#a3ad93'] },
 }
 export const fieldColors = b => b.field
 

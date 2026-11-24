@@ -8,6 +8,7 @@ import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
 import { syntaxTree, ensureSyntaxTree } from '@codemirror/language'
 import { state, native, scroller, md } from './main.js'
 import { ui } from './ui.js'
+import { t } from './i18n.js'
 
 let view = null, host = null, saveT = 0, conflict = false
 export const isWriting = () => !!view
@@ -182,7 +183,7 @@ function save() {
   const text = view.state.doc.toString()
   if (text === state.text) return Promise.resolve()
   return native('write', { text, base: state.text }).then(ok => {
-    if (ok === false) { conflict = true; return ui.toast('Il file è cambiato fuori da Leggio: smetto di salvare per non perdere niente') }
+    if (ok === false) { conflict = true; return ui.toast(t('Il file è cambiato fuori da Leggio: smetto di salvare per non perdere niente')) }
     state.text = text
   })
 }
@@ -254,8 +255,8 @@ export function writingSync(text) {
   if (mine === state.text) {
     view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: text } })
     state.text = text
-    ui.toast('Il file è cambiato fuori da Leggio: aggiornato')
-  } else { conflict = true; ui.toast('Il file è cambiato fuori da Leggio: smetto di salvare per non perdere niente') }
+    ui.toast(t('Il file è cambiato fuori da Leggio: aggiornato'))
+  } else { conflict = true; ui.toast(t('Il file è cambiato fuori da Leggio: smetto di salvare per non perdere niente')) }
   return true
 }
 
