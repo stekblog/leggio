@@ -232,6 +232,8 @@ function glide(top) {
   const step = now => { t0 ??= now; const t = Math.min(1, (now - t0) / dur); scroller.scrollTop = from + d * ease(t); if (t < 1) glideRaf = requestAnimationFrame(step) }
   glideRaf = requestAnimationFrame(step)
 }
+// A jump from the search lights up where it landed for a moment.
+const glow = el => { el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash') }
 const glideTo = el => glide(scroller.scrollTop + el.getBoundingClientRect().top - scroller.getBoundingClientRect().top - 40)
 addEventListener('wheel', () => cancelAnimationFrame(glideRaf), { passive: true })
 addEventListener('keydown', () => cancelAnimationFrame(glideRaf))
@@ -263,7 +265,7 @@ const fold = s => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
 function fillPalette(q) {
   const f = fold(q.trim())
   const match = s => !f || fold(s).includes(f)
-  const heads = $$('#doc h2, #doc h3').map(h => ({ group: 'Sezioni', icon: Hash, label: h.textContent.replace(/^\d{2}/, ''), go: () => glideTo(h) }))
+  const heads = $$('#doc h2, #doc h3').map(h => ({ group: 'Sezioni', icon: Hash, label: h.textContent.replace(/^\d{2}/, ''), go: () => { glideTo(h); glow(h) } }))
   const files = (state.files || []).filter(x => !x.current).map(x => ({ group: 'File nella cartella', icon: FileText, label: x.name, go: () => native('open', { path: x.path }) }))
   const acts = Object.entries(COMMANDS).filter(([k]) => !['palette', 'find'].includes(k)).map(([k, c]) => ({ group: 'Azioni', icon: Sparkles, label: c.label, hint: c.key, go: () => setTimeout(() => c.run(), 30) }))
   palItems = [...heads, ...files, ...acts].filter(x => match(x.label))
@@ -485,10 +487,9 @@ function openGallery(img) {
 }
 
 // ---------- Find in page (⌘F / ⌘G) ----------
+// Hits are wrapped in <span class="find-hit">: WebKit's CSS highlight API leaves text inside lists and quotes unpainted.
 let hits = [], at = -1
-const hlAll = new Highlight(), hlCur = new Highlight()
 function finder() {
-  CSS.highlights.set('find', hlAll); CSS.highlights.set('find-cur', hlCur)
   const input = $('#find input')
   input.addEventListener('input', search)
   input.addEventListener('keydown', e => {
@@ -497,15 +498,25 @@ function finder() {
   })
 }
 function openFind(q) { const i = $('#find input'); $('#find').classList.add('on'); if (q) i.value = q; i.focus(); i.select(); if (i.value) search() }
-function closeFind() { $('#find').classList.remove('on'); hlAll.clear(); hlCur.clear(); $('#find input').blur() }
+function closeFind() { $('#find').classList.remove('on'); clearHits(); $('#find input').blur() }
+function clearHits() {
+  for (const h of hits) { const p = h.parentNode; if (!p) continue; h.replaceWith(...h.childNodes); p.normalize() }
+  hits = []; at = -1
+}
 function search() {
-  hlAll.clear(); hlCur.clear(); hits = []; at = -1
+  clearHits()
   const q = $('#find input').value.toLowerCase()
   if (q) {
+    const found = []
     const w = document.createTreeWalker(doc, NodeFilter.SHOW_TEXT)
     for (let n; (n = w.nextNode());) {
       const s = n.data.toLowerCase()
-      for (let i = s.indexOf(q); i >= 0; i = s.indexOf(q, i + q.length)) { const r = new Range(); r.setStart(n, i); r.setEnd(n, i + q.length); hits.push(r); hlAll.add(r) }
+      for (let i = s.indexOf(q); i >= 0; i = s.indexOf(q, i + q.length)) found.push([n, i])
+    }
+    // Wrap from the last hit backwards so the offsets of earlier hits in the same text node stay right.
+    for (const [n, i] of found.reverse()) {
+      const r = new Range(); r.setStart(n, i); r.setEnd(n, i + q.length)
+      const m = document.createElement('span'); m.className = 'find-hit'; r.surroundContents(m); hits.unshift(m)
     }
   }
   $('#find .n').textContent = q ? (hits.length ? `${hits.length}` : 'nessuno') : ''
@@ -513,10 +524,11 @@ function search() {
 }
 function findNext(back) {
   if (!hits.length) return
+  hits[at]?.classList.remove('cur')
   at = (at + (back ? -1 : 1) + hits.length) % hits.length
-  hlCur.clear(); hlCur.add(hits[at])
+  hits[at].classList.add('cur')
   $('#find .n').textContent = `${at + 1} di ${hits.length}`
-  hits[at].startContainer.parentElement.closest('.sec')?.classList.remove('folded')
+  hits[at].closest('.sec')?.classList.remove('folded')
   const r = hits[at].getBoundingClientRect()
   glide(scroller.scrollTop + r.top - innerHeight / 3)
 }

@@ -10,3 +10,4 @@ Lettore Markdown per Mac: apre i `.md` col doppio clic (app predefinita al posto
 - `./build.sh` compila in `build/Leggio.app`; `./build.sh --install` la copia in /Applications e la rende predefinita per i .md (`duti`).
 - Serve solo Command Line Tools (swiftc), niente Xcode. `esempio.md` mostra tutti gli elementi.
 - ⚠️ `ui.js` e `write.js` importano da `main.js` e viceversa: al livello del modulo non chiamare niente di `main.js` (`native`, `state`…), solo dentro `initUI`/`initWrite`. Il 24/11 una riga fuori ha lasciato la finestra vuota.
+- ⚠️ Provare nel **WebKit vero** (`tools/wk.swift`), non solo in Chrome headless: il 24/11 la ricerca colorava in Chrome ma non nell'app (la CSS Highlight API di WebKit non dipinge il testo dentro elenchi e citazioni), ora i risultati sono `<span class="find-hit">`.

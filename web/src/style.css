@@ -440,8 +440,10 @@ th[data-dir=desc]::after { content: ' ↓' }
   opacity: 0; transform: translateY(-8px); pointer-events: none; transition: all .2s var(--ease) }
 #find.on { opacity: 1; transform: none; pointer-events: auto }
 #find input { border: 0; outline: 0; background: none; color: var(--text); font: 14px var(--sans); width: 220px }
-::highlight(find) { background: color-mix(in srgb, var(--accent) 32%, transparent) }
-::highlight(find-cur) { background: var(--accent); color: #000 }
+#doc .flash { border-radius: 8px; animation: flash 1.6s var(--ease) }
+@keyframes flash { 0%, 35% { background: color-mix(in srgb, var(--accent) 26%, transparent); box-shadow: 0 0 0 8px color-mix(in srgb, var(--accent) 26%, transparent) } }
+.find-hit { background: color-mix(in srgb, var(--accent) 32%, transparent); border-radius: 3px; transition: background .2s, color .2s }
+.find-hit.cur { background: var(--accent); color: #000 }
 
 /* Lightbox and full-window viewer */
 #lightbox, #viewer { position: fixed; inset: 0; z-index: 90; background: color-mix(in srgb, var(--bg) 94%, transparent); opacity: 0; pointer-events: none; transition: opacity .3s }
