@@ -12,6 +12,7 @@ import './style.css'
 import { detectContext, applyLook, startFluid, fluid, isDark, onSchemeChange, CONTEXT_NAMES, BACKDROPS, THEMES, fieldColors, ACCENTS } from './themes.js'
 export { BACKDROPS, THEMES, fieldColors, ACCENTS }
 import { initUI, ui } from './ui.js'
+import { writingSync } from './editor.js'
 import { createElement, Folder, FileText, AppWindow } from 'lucide'
 
 hljs.registerLanguage('matlab', matlab)
@@ -95,8 +96,9 @@ onSchemeChange(refreshLook)
 // Called by the app on open, on every save, and when following a link.
 window.leggio = {
   render(a) {
+    if (!a.force && writingSync(a.text)) return   // while writing, the editor owns the text
     const fresh = a.fresh || state.first
-    if (!fresh && a.text === state.text && (a.path || '') === state.path) return   // the file watcher echoing our own save: nothing to redraw
+    if (!fresh && !a.force && a.text === state.text && (a.path || '') === state.path) return   // the file watcher echoing our own save: nothing to redraw
     const keepY = scroller.scrollTop
     Object.assign(state, { prefs: a.prefs || state.prefs, path: a.path || '', name: a.name || '', text: a.text, last: a })
     const b = document.querySelector('base') || document.head.appendChild(document.createElement('base'))

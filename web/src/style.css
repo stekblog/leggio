@@ -188,18 +188,18 @@ button { font: inherit; color: inherit }
 .table:hover .tbl-tools { opacity: 1 }
 .tbl-tools button { font: 500 11.5px/1 var(--sans); padding: 5px 9px; border-radius: 7px; border: 0; background: transparent; color: var(--muted); cursor: pointer }
 .tbl-tools button:hover { color: var(--text); background: var(--surface) }
-#doc table, #viewer table { border-collapse: collapse; width: 100%; font-size: 13.5px; line-height: 1.45; font-variant-numeric: tabular-nums }
-#doc th, #viewer th { font: 600 11.5px/1.3 var(--sans); letter-spacing: .01em; color: var(--text); text-align: left; padding: 10px 14px; background: color-mix(in srgb, var(--accent) 10%, var(--raised)); border-bottom: 1px solid var(--line-strong); white-space: nowrap; user-select: none }
+#doc table, #viewer table, .cm-w table { border-collapse: collapse; width: 100%; font-size: 13.5px; line-height: 1.45; font-variant-numeric: tabular-nums }
+#doc th, #viewer th, .cm-w th { font: 600 11.5px/1.3 var(--sans); letter-spacing: .01em; color: var(--text); text-align: left; padding: 10px 14px; background: color-mix(in srgb, var(--accent) 10%, var(--raised)); border-bottom: 1px solid var(--line-strong); white-space: nowrap; user-select: none }
 th.sortable { cursor: pointer; transition: color .2s }
 th.sortable:hover { color: var(--text) }
 th[data-dir]::after { content: ' ↑'; color: var(--text) }
 th[data-dir=desc]::after { content: ' ↓' }
-#doc td, #viewer td { padding: 10px 14px; border-bottom: 1px solid var(--line); vertical-align: top }
-#doc tr:last-child td, #viewer tr:last-child td { border-bottom: 0 }
-#doc tbody tr:nth-child(even) td, #viewer tbody tr:nth-child(even) td { background: color-mix(in srgb, var(--text) 1.8%, transparent) }
-#doc td:first-child, #viewer td:first-child { color: var(--text); font-weight: 600 }
-#doc tbody tr:hover td, #viewer tbody tr:hover td { background: color-mix(in srgb, var(--accent) 6%, transparent) }
-#doc .num, #viewer .num { text-align: right; white-space: nowrap }
+#doc td, #viewer td, .cm-w td { padding: 10px 14px; border-bottom: 1px solid var(--line); vertical-align: top }
+#doc tr:last-child td, #viewer tr:last-child td, .cm-w tr:last-child td { border-bottom: 0 }
+#doc tbody tr:nth-child(even) td, #viewer tbody tr:nth-child(even) td, .cm-w tbody tr:nth-child(even) td { background: color-mix(in srgb, var(--text) 1.8%, transparent) }
+#doc td:first-child, #viewer td:first-child, .cm-w td:first-child { color: var(--text); font-weight: 600 }
+#doc tbody tr:hover td, #viewer tbody tr:hover td, .cm-w tbody tr:hover td { background: color-mix(in srgb, var(--accent) 6%, transparent) }
+#doc .num, #viewer .num, .cm-w .num { text-align: right; white-space: nowrap }
 #doc td code { font-size: .86em; overflow-wrap: anywhere }
 .path { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; padding: 2px 8px 2px 6px; border: 0; border-radius: 6px; background: color-mix(in srgb, var(--text) 5%, transparent); font: 500 12.5px/1.5 var(--sans); color: var(--text); white-space: nowrap; cursor: pointer; vertical-align: 1px; transition: background .2s }
 .path:hover { background: color-mix(in srgb, var(--text) 10%, transparent) }
@@ -531,6 +531,42 @@ th[data-dir=desc]::after { content: ' ↓' }
 .ed-bar button:hover { color: var(--text); background: var(--line) }
 .ed-bar .ok { background: var(--accent); color: #0b0c0e }
 .ed-bar .ok:hover { background: var(--accent); filter: brightness(1.1); color: #0b0c0e }
+
+/* ====================== Writing (editor.js) ====================== */
+.writing .head, .writing .cover, .writing #doc, .writing #gutter, .writing #sel-layer, .writing #seltool { display: none }
+#editor { grid-column: 2; min-width: 0; margin-top: 4px; animation: ed-in .24s var(--ease) }
+#editor .cm-editor { background: none; color: var(--body) }
+#editor .cm-editor.cm-focused { outline: none }
+#editor .cm-scroller { overflow: visible; font: inherit; line-height: 1.68 }
+#editor .cm-content { padding: 0 0 40vh; caret-color: var(--accent) }
+#editor .cm-line { padding: 0; max-width: var(--prose) }
+#editor .cm-cursor { border-left: 2px solid var(--accent) }
+#editor .cm-h1 { font: 700 clamp(34px, 3.6vw, 48px)/1.12 var(--display); letter-spacing: -.032em; color: var(--text); padding: 4px 0 12px; max-width: 820px }
+#editor .cm-h2 { font: 650 1.5em/1.3 var(--display); letter-spacing: -.02em; color: var(--text); padding-top: .8em }
+#editor .cm-h3 { font: 650 1.15em/1.35 var(--display); letter-spacing: -.018em; color: var(--text); padding-top: .4em }
+#editor .cm-h4, #editor .cm-h5, #editor .cm-h6 { font-weight: 650; color: var(--text) }
+#editor .cm-strong { font-weight: 600; color: var(--text) }
+#editor .cm-em { font-style: italic }
+#editor .cm-strike { text-decoration: line-through }
+#editor .cm-icode { font: .88em var(--mono); background: var(--surface); border-radius: 5px; padding: 1px 4px }
+#editor .cm-link { color: var(--text); text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: .22em }
+#editor .cm-hl { background: color-mix(in srgb, var(--accent) 30%, transparent); color: var(--text); border-radius: 3px }
+#editor .cm-hl[style] { background: color-mix(in srgb, var(--m) 34%, transparent) }
+#editor .cm-u { text-decoration: underline; text-underline-offset: .2em }
+#editor .cm-quote { border-left: 3px solid var(--line-strong); padding-left: 1.1em; color: var(--text) }
+#editor .cm-code { font: 13.5px/1.65 var(--mono); background: var(--surface); padding: 0 14px }
+#editor .cm-hr { background: linear-gradient(var(--line-strong), var(--line-strong)) center / 100% 1px no-repeat }
+#editor .cm-hrtext { color: transparent }
+#editor .cm-bullet { color: var(--muted) }
+#editor .cm-ind { letter-spacing: .5em }
+#editor .cm-olnum, #editor .cm-lmark { color: var(--muted); font-variant-numeric: tabular-nums }
+#editor .cm-check { appearance: none; position: relative; width: 1.05em; height: 1.05em; margin: 0 .2em 0 0; vertical-align: -.17em; border: 1.5px solid var(--line-strong); border-radius: 50%; cursor: pointer }
+#editor .cm-check:checked { background: var(--text); border-color: var(--text) }
+#editor .cm-check:checked::after { content: ''; position: absolute; left: .31em; top: .14em; width: .24em; height: .48em; border: solid var(--bg); border-width: 0 2px 2px 0; transform: rotate(45deg) }
+#editor .cm-done { color: var(--muted); text-decoration: line-through; text-decoration-color: var(--line-strong) }
+#editor .cm-img { display: block; max-width: 100%; margin: 8px 0; border-radius: 10px }
+#editor .cm-w { margin: .4em 0 1em; cursor: text }
+#editor .cm-w .table { margin: 0 }
 
 @media print { #rim { display: none }
   :root, html.light { --bg: #fff; --text: #111; --body: #222; --surface: #f5f5f7; --muted: #666; --line: #e5e5e5; --line-strong: #ccc; --sw: 0px }

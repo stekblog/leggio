@@ -3,11 +3,11 @@
 import { Highlighter, Underline, Bold, Plus, Pencil } from 'lucide'
 import { state, native, scroller } from './main.js'
 import { ui, icon } from './ui.js'
+import { openWriting, isWriting } from './editor.js'
 
 const $ = s => document.querySelector(s)
 const doc = $('#doc')
 const COLORS = ['#f0806a', '#e5b454', '#a3d65c', '#4cc9b0', '#7b93ff', '#c792ea']
-let editing = null
 
 let tool, gut, quietUntil = 0
 export function initWrite() {
@@ -48,7 +48,7 @@ export function initWrite() {
   scroller.addEventListener('mousemove', e => {
     if (e.target.closest('#gutter')) return
     const d = doc.getBoundingClientRect()
-    if (editing || tool.classList.contains('on') || e.clientX > d.left + 6 || e.clientX < d.left - 90) return hideGut()
+    if (isWriting() || tool.classList.contains('on') || e.clientX > d.left + 6 || e.clientX < d.left - 90) return hideGut()
     const b = document.elementFromPoint(d.left + 14, e.clientY)?.closest('#doc [data-l]')
     if (!b) return hideGut()
     if (b === cur) return
@@ -66,7 +66,7 @@ export function initWrite() {
   document.addEventListener('selectionchange', paint); addEventListener('resize', paint)
   gut.addEventListener('click', e => {
     const g = e.target.closest('[data-g]'); if (!g || !cur) return
-    const b = cur; hideGut(); openEditor(b, g.dataset.g === 'add')
+    const line = +cur.dataset.l.split('-')[0] + state.fmLines; hideGut(); openWriting({ line, add: g.dataset.g === 'add' })
   })
 }
 
@@ -240,78 +240,4 @@ function reselect({ start, txt, k }) {
   const s = getSelection(); s.removeAllRanges(); s.addRange(r)
   quietUntil = Date.now() + 300
   showTool(true)
-}
-
-// ---------- block editor ----------
-function openEditor(blk, add) {
-  closeEditor()
-  const [a, b] = range(blk), L = lines(), orig = L.slice(a, b)
-  let tail = 0; while (!add && tail < orig.length && orig[orig.length - 1 - tail].trim() === '') tail++
-  const ed = document.createElement('div'); ed.className = 'editor'
-  ed.innerHTML = `<textarea spellcheck="true" placeholder="Scrivi qui. - per un elenco, Tab per rientrare, - [ ] per una cosa da fare"></textarea>
-    <div class="ed-bar"><span>⌘↵ salva · esc annulla · Tab rientra</span><button data-x="no" type="button">Annulla</button><button data-x="ok" class="ok" type="button">${add ? 'Aggiungi' : 'Salva'}</button></div>`
-  const ta = ed.querySelector('textarea')
-  ta.value = add ? '' : orig.slice(0, orig.length - tail).join('\n')
-  blk.after(ed); if (!add) blk.hidden = true
-  editing = { ed, blk }
-  const grow = () => { ta.style.height = 'auto'; ta.style.height = ta.scrollHeight + 'px' }
-  ta.addEventListener('input', grow); grow(); ta.focus()
-  const done = () => {
-    const v = ta.value.replace(/\s+$/, '')
-    const M = lines()
-    if (add) { if (!v) return closeEditor(); M.splice(b, 0, '', ...v.split('\n')); if ((M[b + 1 + v.split('\n').length] ?? '').trim()) M.splice(b + 1 + v.split('\n').length, 0, '') }
-    else M.splice(a, b - a, ...(v ? [...v.split('\n'), ...Array(tail).fill('')] : []))
-    const at = (add ? b + 1 : a) - state.fmLines   // where the new or edited block starts, to bring it in
-    closeEditor(); save(M.join('\n'), add ? 'Aggiunto al file' : v ? 'Salvato nel file' : 'Tolto dal file')
-      .then(() => doc.querySelector(`[data-l^="${at}-"]`)?.classList.add('blk-in'))
-  }
-  ed.addEventListener('click', e => { const x = e.target.closest('[data-x]'); if (x) x.dataset.x === 'ok' ? done() : closeEditor() })
-  ta.addEventListener('keydown', e => {
-    if (e.key === 'Enter' && e.metaKey) { e.preventDefault(); return done() }
-    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); return closeEditor() }
-    if (e.metaKey && /^[biu]$/.test(e.key)) { e.preventDefault(); wrap(ta, ...({ b: ['**', '**'], i: ['*', '*'], u: ['<u>', '</u>'] })[e.key]); return grow() }
-    if (e.key === 'Tab') { e.preventDefault(); indent(ta, e.shiftKey); return grow() }
-    if (e.key === 'Enter' && !e.shiftKey && continueList(ta)) { e.preventDefault(); grow() }
-  })
-}
-function closeEditor() {
-  if (!editing) return
-  editing.ed.remove(); editing.blk.hidden = false; editing = null
-}
-
-const ITEM = /^(\s*)([-*+]|\d+[.)])(\s+\[[ xX]\])?\s+/
-function wrap(ta, o, c) {
-  const { selectionStart: s, selectionEnd: e, value: v } = ta
-  ta.setRangeText(o + v.slice(s, e) + c, s, e, 'end')
-  if (s === e) ta.selectionStart = ta.selectionEnd = s + o.length
-}
-// Tab: the lines move under the item above, aligned with its text; Shift-Tab: back one level. Works on several selected lines.
-function indent(ta, out) {
-  const v = ta.value, s = v.lastIndexOf('\n', ta.selectionStart - 1) + 1, eRaw = v.indexOf('\n', ta.selectionEnd), e = eRaw < 0 ? v.length : eRaw
-  const above = v.slice(0, s).split('\n').slice(0, -1).reverse().filter(l => l.trim())
-  const block = v.slice(s, e).split('\n'), ind0 = block[0].match(/^ */)[0].length
-  let target
-  if (out) target = (above.find(l => l.match(/^ */)[0].length < ind0) || '').match(/^ */)[0].length
-  else {
-    const m = above[0]?.match(ITEM)
-    target = m ? m[1].length + m[2].length + 1 : ind0 + 2
-    if (target <= ind0) target = ind0 + 2
-  }
-  const d = target - ind0
-  const res = block.map((l, n) => {
-    const x = d > 0 ? ' '.repeat(d) + l : l.slice(Math.min(-d, l.match(/^ */)[0].length))
-    return n === 0 && d > 0 ? x.replace(/^( *)\d+([.)])/, '$11$2') : x   // a nested numbered list starts again from 1
-  }).join('\n')
-  const cur = ta.selectionStart
-  ta.setRangeText(res, s, e, 'preserve')
-  ta.selectionStart = ta.selectionEnd = Math.max(s, cur + d)
-}
-// Enter inside a list item opens the next item; Enter on an empty item ends the list, or goes up a level if nested.
-function continueList(ta) {
-  const v = ta.value, p = ta.selectionStart, s = v.lastIndexOf('\n', p - 1) + 1, line = v.slice(s, p)
-  const m = line.match(ITEM); if (!m || ta.selectionEnd !== p) return false
-  if (line.trim() === m[0].trim()) { m[1].length ? indent(ta, true) : ta.setRangeText('', s, p, 'end'); return true }
-  const num = m[2].match(/^(\d+)([.)])$/)
-  ta.setRangeText('\n' + m[1] + (num ? +num[1] + 1 + num[2] : m[2]) + (m[3] ? ' [ ]' : '') + ' ', p, p, 'end')
-  return true
 }

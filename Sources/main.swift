@@ -350,7 +350,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         ])
         _ = sub("File", [
             item("Apri…", #selector(openDocument(_:)), "o"),
-            item("Apri nell'editor", #selector(Reader.openInEditor(_:)), "e"),
+            page("Scrivi", "edit", "e"),
+            item("Apri in un altro editor", #selector(Reader.openInEditor(_:))),
             item("Mostra nel Finder", #selector(Reader.revealInFinder(_:)), "r", [.command, .shift]),
             .separator(),
             item("Chiudi", #selector(NSWindow.performClose(_:)), "w"),
@@ -358,7 +359,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             item("Stampa / PDF…", #selector(Reader.printPage(_:)), "p"),
         ])
         _ = sub("Modifica", [
+            item("Annulla", Selector(("undo:")), "z"),
+            item("Ripeti", Selector(("redo:")), "z", [.command, .shift]),
+            .separator(),
+            item("Taglia", #selector(NSText.cut(_:)), "x"),
             item("Copia", #selector(NSText.copy(_:)), "c"),
+            item("Incolla", #selector(NSText.paste(_:)), "v"),
             item("Seleziona tutto", #selector(NSText.selectAll(_:)), "a"),
             .separator(),
             item("Cerca nella pagina…", #selector(Reader.findInPage(_:)), "f"),

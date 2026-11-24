@@ -1,6 +1,7 @@
 // Everything you click or press: dock, sidebar, ⌘K palette, popovers, reading tools.
 import { createElement, PanelLeft, Search, Type, Focus, ArrowLeft, ArrowRight, SquarePen, Minus, Plus, FileText, Hash, Sparkles, CornerDownLeft } from 'lucide'
 import { initWrite } from './write.js'
+import { toggleWriting, writingCmd } from './editor.js'
 import { state, pref, setPref, native, esc, md, refreshLook, setTheme, scroller, BACKDROPS, THEMES, fieldColors } from './main.js'
 
 const $ = s => document.querySelector(s)
@@ -33,7 +34,7 @@ export function initUI() {
     $$('#pop-look [data-tb]').forEach(b => b.classList.toggle('sel', b.dataset.tb === pref('tables', 'scheda')))
     $$('#pop-look [data-bd]').forEach(b => b.classList.toggle('sel', b.dataset.bd === pref('backdrop', 'grafite')))
   }
-  ui.cmd = name => COMMANDS[name]?.run()
+  ui.cmd = name => writingCmd(name) || COMMANDS[name]?.run()
 }
 
 // ---------- Commands (menu, dock, palette and keys all land here) ----------
@@ -54,7 +55,8 @@ const COMMANDS = {
   wide: { label: 'Righe più larghe o più strette', run: () => { setPref('wide', !pref('wide', true)); refreshLook() } },
   backdrop: { label: 'Cambia sfondo', run: () => { const k = Object.keys(BACKDROPS); setPref('backdrop', k[(k.indexOf(pref('backdrop', 'grafite')) + 1) % k.length]); refreshLook(); toast('Sfondo: ' + BACKDROPS[pref('backdrop')].name) } },
   motion: { label: 'Sfondo in movimento sì o no', run: () => { setPref('motion', !pref('motion', true)); refreshLook() } },
-  edit: { label: "Apri nell'editor", key: '⌘E', run: () => native('edit') },
+  edit: { label: 'Scrivi', key: '⌘E', run: () => toggleWriting() },
+  editElsewhere: { label: 'Apri in un altro editor', run: () => native('edit') },
   reveal: { label: 'Mostra nel Finder', key: '⌘⇧R', run: () => native('reveal') },
   back: { label: 'Indietro', key: '⌘[', run: () => native('back') },
   forward: { label: 'Avanti', key: '⌘]', run: () => native('forward') },
@@ -73,7 +75,7 @@ function dock() {
     b('d-look', Type, 'Aspetto e testo', 'look') +
     b('d-focus', Focus, 'Concentrazione  ⌘⇧F', 'focus') +
     '<span id="d-hist"><span class="sep"></span>' + b('d-back', ArrowLeft, 'Indietro  ⌘[', 'back') + b('d-fwd', ArrowRight, 'Avanti  ⌘]', 'forward') + '</span>' +
-    '<span class="sep"></span>' + b('d-edit', SquarePen, "Apri nell'editor  ⌘E", 'edit') +
+    '<span class="sep"></span>' + b('d-edit', SquarePen, 'Scrivi  ⌘E', 'edit') +
     '<span id="d-left"></span>'
 }
 let lastY = 0
@@ -524,7 +526,7 @@ window.leggioFind = openFind // the app calls this after opening a palette searc
 // ---------- Keys without modifiers ----------
 function keys() {
   addEventListener('keydown', e => {
-    if (e.target.closest('input, textarea') || e.metaKey || e.ctrlKey || e.altKey) return
+    if (e.target.closest('input, textarea, [contenteditable]') || e.metaKey || e.ctrlKey || e.altKey) return
     const hs = $$('#doc h2, #doc h3')
     const cur = hs.findIndex(h => h.getBoundingClientRect().top > 80)
     if (e.key === 'j' || e.key === 'k') {
