@@ -300,7 +300,11 @@ th[data-dir=desc]::after { content: ' ↓' }
 #outline .r.h2:has(+ .grp .on) .n { color: var(--accent) }
 #outline .tag { font-size: 10.5px; font-weight: 500; padding: 2px 6px; border-radius: 5px; flex: none; color: var(--c); background: color-mix(in srgb, var(--c) 14%, transparent) }
 .light #outline .tag { color: color-mix(in srgb, var(--c) 60%, #000) }
-#outline .hint { padding: 18px 6px 0; font-size: 11.5px; color: var(--muted); opacity: .7 }
+/* The hint sits at the foot of the sidebar, barely there until the pointer is over the sidebar. */
+#outline:not([hidden]) { display: flex; flex-direction: column }
+#outline > * { flex: none }
+#outline .hint { margin-top: auto; padding: 28px 6px 2px; font-size: 11px; color: var(--muted); opacity: .4; transition: opacity .3s }
+#side:hover .hint { opacity: .75 }
 #tagmenu { position: fixed; z-index: 90; min-width: 170px; padding: 5px; border-radius: 10px; background: var(--raised); border: 1px solid var(--line-strong); box-shadow: var(--shadow); display: none; font: 13px var(--sans) }
 #tagmenu.on { display: block }
 #tagmenu button { display: flex; align-items: center; gap: 9px; width: 100%; padding: 7px 9px; border: 0; border-radius: 7px; background: none; color: var(--body); cursor: pointer; text-align: left }
@@ -340,20 +344,20 @@ th[data-dir=desc]::after { content: ' ↓' }
 #tip.on { opacity: 1 }
 
 /* Popover */
-.pop { position: fixed; z-index: 45; bottom: calc(var(--fb) + 72px); width: 300px; padding: 14px; border-radius: 16px; background: var(--raised); border: 1px solid var(--line-strong);
+.pop { position: fixed; z-index: 45; bottom: calc(var(--fb) + 72px); width: 300px; max-height: calc(100vh - var(--ft) - var(--fb) - 90px); overflow-y: auto; overscroll-behavior: contain; padding: 14px; border-radius: 16px; background: var(--raised); border: 1px solid var(--line-strong);
   box-shadow: var(--shadow); font: 13.5px/1.35 var(--sans); color: var(--text);
   opacity: 0; transform: translateY(8px); pointer-events: none; transition: opacity .2s, transform .3s var(--ease) }
 .pop.on { opacity: 1; transform: none; pointer-events: auto }
 .pop-h { font-size: 12px; font-weight: 500; color: var(--muted); margin: 4px 2px 8px }
 .pop-h:not(:first-child) { margin-top: 16px }
-.dots { display: flex; align-items: center; gap: 6px; padding: 2px 0 4px }
-.dots button, .dots label { position: relative; width: 20px; height: 20px; border-radius: 50%; border: 0; flex: none; padding: 0; cursor: pointer; background: var(--c); transition: transform .2s var(--ease) }
-.dots button:hover, .dots label:hover { transform: scale(1.12) }
-.dots button[data-acc=""] { width: auto; padding: 0 9px; border-radius: 11px; background: var(--surface); color: var(--muted); font: 500 11.5px var(--sans) }
-.dots label { background: var(--c, conic-gradient(#ff6b6b, #e5b454, #a3d65c, #4cc9b0, #7b93ff, #9d9bf7, #f28fad, #ff6b6b)) }
-.dots input { position: absolute; inset: 0; opacity: 0; cursor: pointer }
-.dots .sel { box-shadow: 0 0 0 2px var(--bg), 0 0 0 3.5px var(--text) }
-.dots button[data-acc=""].sel { box-shadow: none; background: var(--line-strong); color: var(--text) }
+.wheel-row { display: flex; align-items: center; gap: 16px; padding: 6px 4px 8px }
+#wheel { position: relative; width: 132px; height: 132px; flex: none; border-radius: 50%; cursor: crosshair; touch-action: none;
+  background: radial-gradient(closest-side, #fff, rgba(255, 255, 255, 0)), conic-gradient(red, yellow, lime, aqua, blue, magenta, red);
+  box-shadow: 0 0 0 3px var(--raised), 0 0 0 4px var(--line-strong), 0 12px 26px -12px rgba(0, 0, 0, .7) }
+#wheel i { position: absolute; left: 50%; top: 50%; width: 18px; height: 18px; margin: -9px 0 0 -9px; border-radius: 50%; border: 2.5px solid #fff; pointer-events: none;
+  box-shadow: 0 0 0 1.5px rgba(0, 0, 0, .55), 0 3px 8px rgba(0, 0, 0, .45) }
+.wheel-row button { padding: 7px 12px; border: 0; border-radius: 11px; background: var(--surface); color: var(--muted); font: 500 11.5px var(--sans); cursor: pointer }
+.wheel-row button.sel { background: var(--line-strong); color: var(--text) }
 .seg { display: flex; align-items: center; gap: 3px; padding: 3px; border-radius: 10px; background: var(--surface) }
 .seg button { flex: 1; display: grid; place-items: center; border: 0; background: none; padding: 7px 4px; border-radius: 8px; cursor: pointer; color: var(--muted); font-weight: 500; white-space: nowrap }
 .seg button:hover { color: var(--text) }

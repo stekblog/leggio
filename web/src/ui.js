@@ -27,11 +27,9 @@ export function initUI() {
     $$('#pop-look [data-theme]').forEach(b => b.classList.toggle('sel', b.dataset.theme === pref('theme', 'grafite')))
     $$('#pop-look [data-wide]').forEach(b => b.classList.toggle('sel', (b.dataset.wide === '1') === pref('wide', true)))
     $('#motion').classList.toggle('on', pref('motion', true))
-    const acc = pref('accent', ''), known = $$('#pop-look [data-acc]').some(b => b.dataset.acc === acc)
-    $$('#pop-look [data-acc]').forEach(b => b.classList.toggle('sel', b.dataset.acc === acc))
-    $('#pop-look .dots label').classList.toggle('sel', !known)
-    $('#pop-look .dots label').style.setProperty('--c', known ? '' : acc)
-    if (acc) $('#acc-pick').value = acc
+    const acc = pref('accent', '')
+    $('#pop-look [data-acc]').classList.toggle('sel', !acc)
+    placeKnob(acc || getComputedStyle(html).getPropertyValue('--accent').trim())
     $$('#pop-look [data-bd]').forEach(b => b.classList.toggle('sel', b.dataset.bd === pref('backdrop', 'grafite')))
   }
   ui.cmd = name => COMMANDS[name]?.run()
@@ -165,7 +163,7 @@ function updateOutline(k, f, left, done, ahead) {
   }
   // the fill glides between stations as you read, instead of jumping from one to the next
   const ys = $('#o-map')?.ys; if (ys) $('#o-fill')?.setAttribute('y2', ys[k] + (ys[k + 1] != null ? f * (ys[k + 1] - ys[k]) : 0))
-  const sub = [$('#o-cur').dataset.ch, done ? 'finito' : `${left} min alla fine`].filter(Boolean).join(' · ')
+  const sub = [$('#o-cur').dataset.ch, done && 'finito'].filter(Boolean).join(' · ')
   if ($('#o-sub').textContent !== sub) $('#o-sub').textContent = sub
   $('#o-ring').style.strokeDasharray = `${done ? 100 : Math.max(1, total ? 100 - ahead / total * 100 : 0)} 100`
 }
@@ -301,7 +299,7 @@ function popovers() {
     <div class="pop-h">Tema</div>
     <div class="swatches four">${Object.entries(THEMES).map(themeSw).join('')}</div>
     <div class="pop-h">Colore</div>
-    <div class="dots"><button data-acc="" type="button" title="Quello scelto dal testo">Auto</button>${['#4cc9b0', '#7b93ff', '#9d9bf7', '#f0806a', '#e5b454', '#a3d65c'].map(c => `<button data-acc="${c}" type="button" style="--c:${c}"></button>`).join('')}<label title="Un colore qualsiasi"><input type="color" id="acc-pick"></label></div>
+    <div class="wheel-row"><div id="wheel" title="Trascina per scegliere il colore"><i></i></div><button data-acc="" type="button" title="Quello scelto dal testo">Auto</button></div>
     <div class="pop-h">Sfondo intorno</div>
     <div class="swatches">${Object.entries(BACKDROPS).map(fieldSw).join('')}</div>
     <div class="pop-h">Dimensione del testo</div>
@@ -309,7 +307,15 @@ function popovers() {
     <div class="pop-h">Righe</div>
     <div class="seg two"><button data-wide="0" type="button">Comode</button><button data-wide="1" type="button">Larghe</button></div>
     <button id="motion" class="toggle" data-cmd="motion" type="button"><span>Sfondo in movimento</span><i></i></button>`
-  $('#acc-pick').addEventListener('input', e => { setPref('accent', e.target.value); refreshLook(); ui.themeChanged() })
+  // Colour wheel: angle = hue (red at the top, clockwise), distance from the centre = saturation. Live while dragging, saved on release.
+  const wheel = $('#wheel'), pick = e => {
+    const b = wheel.getBoundingClientRect(), R = b.width / 2, dx = e.clientX - b.left - R, dy = e.clientY - b.top - R
+    const c = hsv2hex((Math.atan2(dx, -dy) * 180 / Math.PI + 360) % 360, Math.min(1, Math.hypot(dx, dy) / R))
+    html.style.setProperty('--accent', c); placeKnob(c); return c
+  }
+  wheel.addEventListener('pointerdown', e => { wheel.setPointerCapture(e.pointerId); pick(e) })
+  wheel.addEventListener('pointermove', e => { if (wheel.hasPointerCapture(e.pointerId)) pick(e) })
+  wheel.addEventListener('pointerup', e => { setPref('accent', pick(e)); refreshLook(); ui.themeChanged() })
   $('#pop-look').addEventListener('click', async e => {
     const ac = e.target.closest('[data-acc]')
     if (ac) { setPref('accent', ac.dataset.acc); refreshLook() }
@@ -320,6 +326,13 @@ function popovers() {
     if (w) { setPref('wide', w.dataset.wide === '1'); refreshLook() }
     ui.themeChanged()
   })
+}
+const hsv2hex = (h, s) => '#' + [5, 3, 1].map(n => { const k = (n + h / 60) % 6; return Math.round(255 * (1 - s * Math.max(0, Math.min(k, 4 - k, 1)))).toString(16).padStart(2, '0') }).join('')
+function placeKnob(hex) {
+  const m = /^#?([\da-f]{2})([\da-f]{2})([\da-f]{2})$/i.exec(hex); if (!m) return
+  const [r, g, b] = m.slice(1).map(x => parseInt(x, 16) / 255), mx = Math.max(r, g, b), d = mx - Math.min(r, g, b), s = mx ? d / mx : 0
+  const h = !d ? 0 : mx === r ? 60 * (((g - b) / d + 6) % 6) : mx === g ? 60 * ((b - r) / d + 2) : 60 * ((r - g) / d + 4), a = h * Math.PI / 180
+  const k = $('#wheel i'); k.style.left = 50 + 50 * s * Math.sin(a) + '%'; k.style.top = 50 - 50 * s * Math.cos(a) + '%'; k.style.background = hex
 }
 async function togglePop(name) {
   const p = $('#pop-' + name), open = !p.classList.contains('on')
