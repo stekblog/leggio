@@ -3,5 +3,5 @@
   "identifier": "default",
   "description": "Leggio windows: the page talks to the app only through the `bridge` command.",
   "windows": ["*"],
-  "permissions": ["core:default"]
+  "permissions": ["core:default", "core:window:allow-start-dragging", "core:window:allow-internal-toggle-maximize"]
 }

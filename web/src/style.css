@@ -628,6 +628,8 @@ th[data-dir=desc]::after { content: ' ↓' }
 #chat .send { position: absolute; right: 8px; bottom: 8px; width: 30px; height: 30px; display: grid; place-items: center; border: 0; border-radius: 50%; background: var(--accent); color: #0b0c0e; cursor: pointer; transition: transform .14s var(--ease) }
 #chat .send:active { transform: scale(.88) }
 
+.resizing *, .resizing *::before, .resizing *::after { transition: none !important }
+
 @media print { #rim { display: none }
   :root, html.light { --bg: #fff; --text: #111; --body: #222; --surface: #f5f5f7; --muted: #666; --line: #e5e5e5; --line-strong: #ccc; --sw: 0px }
   #side, #dock, #bg, #seltool, #gutter, #chat, #find, #palette, .pop, #toast, #tip, .cover, .fold, .tbl-tools, .code-hd button { display: none !important }

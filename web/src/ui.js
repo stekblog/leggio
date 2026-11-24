@@ -18,6 +18,9 @@ export function initUI() {
   dock(); sidebar(); palette(); popovers(); reading(); clicks(); finder(); keys(); initWrite(); initChat()
   scroller.addEventListener('scroll', onScroll, { passive: true })
   addEventListener('resize', onScroll)
+  // While the window is being resized, nothing eases after it (dock, panels): the layout follows the edge directly.
+  let resizeT
+  addEventListener('resize', () => { html.classList.add('resizing'); clearTimeout(resizeT); resizeT = setTimeout(() => html.classList.remove('resizing'), 160) })
   ui.rendered = ({ fresh, canBack, canForward }) => {
     $('#d-back').hidden = !canBack; $('#d-fwd').hidden = !canForward
     $('#d-hist').hidden = !canBack && !canForward

@@ -102,7 +102,10 @@ gl_FragColor=vec4(col,1.);}`
   g.bufferData(g.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), g.STATIC_DRAW)
   const at = g.getAttribLocation(pr, 'a'); g.enableVertexAttribArray(at); g.vertexAttribPointer(at, 2, g.FLOAT, false, 0, 0)
   const U = k => g.getUniformLocation(pr, k)
-  const fit = () => {
+  // Resizing reallocates the canvas, which blanks it: redraw in the same frame so the field never flickers.
+  let fitRaf = 0
+  const fit = () => { if (!fitRaf) fitRaf = requestAnimationFrame(() => { fitRaf = 0; refit(); draw() }) }
+  const refit = () => {
     canvas.width = canvas.clientWidth * .5; canvas.height = canvas.clientHeight * .5
     g.viewport(0, 0, canvas.width, canvas.height); g.uniform2f(U('r'), canvas.width, canvas.height)
     // the field lights up just around the panel's edges, so the moving colours hug the container
@@ -111,7 +114,7 @@ gl_FragColor=vec4(col,1.);}`
     g.uniform1f(U('k'), K); g.uniform1f(U('rad'), parseFloat(getComputedStyle(panel).borderTopLeftRadius) * K)
     fluid.drawn = false
   }
-  fit(); new ResizeObserver(fit).observe(canvas); new ResizeObserver(fit).observe(panel)
+  refit(); new ResizeObserver(fit).observe(canvas); new ResizeObserver(fit).observe(panel)
   const t0 = performance.now() - 40000
   let odd = false
   function loop() {
@@ -120,8 +123,12 @@ gl_FragColor=vec4(col,1.);}`
     fluid.cur ||= fluid.target.map(c => c.slice())
     const still = fluid.cur.every((c, i) => c.every((v, j) => Math.abs(v - fluid.target[i][j]) < .002))
     if (!fluid.on && still && fluid.drawn) return // motion off and colours settled: nothing to redraw
-    fluid.drawn = true
     fluid.cur = fluid.cur.map((c, i) => mix(c, fluid.target[i], .06))
+    draw()
+  }
+  function draw() {
+    fluid.drawn = true
+    fluid.cur ||= fluid.target.map(c => c.slice())
     ;['c0', 'c1', 'c2', 'c3'].forEach((k, i) => g.uniform3fv(U(k), fluid.cur[i]))
     g.uniform1f(U('t'), fluid.on ? (performance.now() - t0) / 1000 : 40)
     g.drawArrays(g.TRIANGLE_STRIP, 0, 4)
