@@ -477,6 +477,7 @@ th[data-dir=desc]::after { content: ' ↓' }
 #seltool .dot::after { transition: transform .15s var(--ease), box-shadow .15s }
 #seltool .dot:hover::after { transform: scale(1.15) }
 #seltool .dot.on::after { box-shadow: 0 0 0 2.5px var(--raised), 0 0 0 4px var(--c) }
+.quietsel #doc ::selection { background: transparent }
 #seltool button.tgt { position: relative }
 #seltool button.tgt::after { content: ''; position: absolute; left: 8px; right: 8px; bottom: 3px; height: 2px; border-radius: 1px; background: currentColor }
 #seltool .sep { width: 1px; height: 18px; margin: 0 4px; background: var(--line-strong) }

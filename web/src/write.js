@@ -22,13 +22,17 @@ export function initWrite() {
   tool = $('#seltool'); gut = $('#gutter')
 
   // Selection toolbar: stays open while you work on the same selection; buttons light up for what the passage already has.
-  const hideTool = () => { if (Date.now() > quietUntil) tool.classList.remove('on') }
+  // After the first click on the toolbar the selection stops being painted (it would tint the colours you are choosing) but stays selected.
+  const html = document.documentElement
+  const hideTool = () => { if (Date.now() > quietUntil) { tool.classList.remove('on'); html.classList.remove('quietsel') } }
+  document.addEventListener('mousedown', e => { if (!e.target.closest('#seltool')) html.classList.remove('quietsel') })
   document.addEventListener('mouseup', e => setTimeout(() => { if (!e.target.closest?.('#seltool')) showTool() || hideTool() }))
   scroller.addEventListener('scroll', hideTool, { passive: true })
   document.addEventListener('selectionchange', () => { if (getSelection().isCollapsed) hideTool() })
   tool.addEventListener('mousedown', e => e.preventDefault())   // keep the selection while clicking
   tool.addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return
+    html.classList.add('quietsel')
     const on = b.classList.contains('on')
     const w = b.dataset.w
     if (w === '**') markSelection(w, on ? 'remove' : 'add', '')
