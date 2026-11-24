@@ -40,16 +40,22 @@ export function initUI() {
   ui.cmd = name => writingCmd(name) || COMMANDS[name]?.run()
 }
 
+// Layout changes that move the text column (sidebar, chat) jump once, then the page glides from where it was (FLIP):
+// one transform on the compositor instead of the text reflowing frame by frame.
+export function slidePage(change) {
+  const page = $('.page'), x0 = $('.head').getBoundingClientRect().left
+  change()
+  page.classList.remove('slide'); page.style.transform = `translateX(${x0 - $('.head').getBoundingClientRect().left}px)`
+  page.offsetWidth; page.classList.add('slide'); page.style.transform = ''
+}
+
 // ---------- Commands (menu, dock, palette and keys all land here) ----------
 const COMMANDS = {
   palette: { label: t('Cerca ovunque'), key: '⌘K', run: () => openPalette() },
   sidebar: { label: t('Mostra o nascondi la barra laterale'), key: '⌘B', run: () => {
     // Narrow window: the sidebar floats over the text and closes on its own, the saved choice stays.
     if (innerWidth <= 1020) return html.classList.toggle('peek')
-    const page = $('.page'), x0 = $('.head').getBoundingClientRect().left
-    setPref('sidebar', !pref('sidebar', true)); html.classList.toggle('side', pref('sidebar', true))
-    page.classList.remove('slide'); page.style.transform = `translateX(${x0 - $('.head').getBoundingClientRect().left}px)`
-    page.offsetWidth; page.classList.add('slide'); page.style.transform = ''
+    slidePage(() => { setPref('sidebar', !pref('sidebar', true)); html.classList.toggle('side', pref('sidebar', true)) })
   } },
   look: { label: t('Aspetto e dimensione del testo'), run: () => togglePop('look') },
   focus: { label: t('Modalità concentrazione'), key: '⌘⇧F', run: () => { html.classList.toggle('focus'); $('#d-focus').classList.toggle('on', html.classList.contains('focus')); onScroll() } },

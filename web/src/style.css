@@ -573,9 +573,8 @@ th[data-dir=desc]::after { content: ' ↓' }
 /* ====================== Chat (chat.js) ====================== */
 #chat { position: fixed; z-index: 35; top: calc(var(--ft) + 1px); bottom: calc(var(--fb) + 1px); right: calc(var(--fx) + 1px); width: 400px; display: flex; flex-direction: column;
   border-radius: 0 var(--radius) var(--radius) 0; background: var(--side-bg); border-left: 1px solid rgba(0, 0, 0, .45); box-shadow: inset 14px 0 28px -16px rgba(0, 0, 0, .7);
-  transform: translateX(24px); opacity: 0; pointer-events: none; transition: transform .38s var(--ease), opacity .25s }
+  transform: translateX(32px); opacity: 0; pointer-events: none; transition: transform .5s var(--ease), opacity .3s }
 .chatting #chat { transform: none; opacity: 1; pointer-events: auto }
-.page { transition: padding .38s var(--ease) }
 .chatting .page { padding-right: 400px }
 .chatting #dock { left: calc(var(--fx) + var(--sw) + (100vw - 2 * var(--fx) - var(--sw) - 400px) / 2) }
 /* Not enough room for index, text and chat together: the index steps aside while the chat is open. */

@@ -3,7 +3,7 @@
 // <edit><find>…</find><replace>…</replace></edit> and are shown as before/after cards, applied only on "Applica".
 // Nothing here runs at module load: main.js and ui.js import each other (see CLAUDE.md).
 import { state, native, pref, setPref, md, esc } from './main.js'
-import { ui, icon } from './ui.js'
+import { ui, icon, slidePage } from './ui.js'
 import { saveFile } from './write.js'
 import { isWriting, closeWriting } from './editor.js'
 import { Plus, Settings2, X, ArrowUp, Square } from 'lucide'
@@ -65,7 +65,7 @@ export function initChat() {
 }
 
 export function toggleChat(open = !document.documentElement.classList.contains('chatting'), withFocus) {
-  document.documentElement.classList.toggle('chatting', open)
+  if (open !== document.documentElement.classList.contains('chatting')) slidePage(() => document.documentElement.classList.toggle('chatting', open))
   if (withFocus) setFocus(withFocus)
   if (open) { draw(); setTimeout(() => box.querySelector('.composer textarea').focus(), 60) }
 }
